@@ -2,6 +2,13 @@
 
 sessiontree 的所有重要变更。版本号跟随 `pyproject.toml`;`contrib/` 工具包独立版本。
 
+## [2.9.0] — 2026-08-02
+
+- **Codex 适配器** — 新 harness:OpenAI Codex CLI,读取 `~/.codex/sessions` 下的 rollout JSONL(用户提问来自 `event_msg` 记录;`codex resume` / `codex fork` 子命令;项目按会话头部记录的 cwd 分组)。Codex 不存原生父链接,fork 谱系由 sidecar 层记录。支持面现为 8 家:Claude Code、Codex、OpenCode、pi、Qoder、Mimocode、Hermes、CodeBuddy。
+- **规范排列顺序** — 注册表、`p` 选择器、CLI 选项、配置模板与全部文档改为按市场占有率排序(Claude Code、Codex、OpenCode、pi、Qoder 前五),不再是 Qoder 开头。
+- **项目选择器提速** — 按 `p` 打开不再因扫描项目而卡住:扫描移到后台线程,计数就绪即显示(此前首次切到大 harness 页面会阻塞 UI 一秒以上)。
+- **`s` 与 `/` 常显** — 设置与过滤键加入 footer(Tab / f / r / / / p / s / ? / q),其余仍在 `?` 帮助弹窗。
+
 ## [2.8.1] — 2026-08-01
 
 - **搜索弹窗导航** — `g` 弹窗内 `Tab` 循环 输入框 → 结果 → 预览;预览区聚焦后可滚动长文(↑/↓、PgUp/PgDn),每一步焦点都有选中框提示,`Enter` 从预览直接恢复高亮命中(不再泄漏到树界面)。

@@ -55,16 +55,16 @@ pip install -e .
 ```bash
 cd your-project
 sessiontree                 # 自动探测已安装 harness;打开当前项目(取最近活跃的那家)
-sessiontree claude          # 限定单家(可选:qoder, claude, opencode, mimocode, hermes, codebuddy, pi)
+sessiontree claude          # 限定单家(可选:claude, codex, opencode, pi, qoder, mimocode, hermes, codebuddy)
 sessiontree --print         # 打印文本树后退出(非交互)
 sessiontree --all           # 包含已归档会话
 sessiontree --project SLUG  # 打开所选 harness 内的指定项目 slug
 sessiontree --init-config   # 生成带注释的 config.toml + theme.tcss 模板后退出
 ```
 
-自动探测规则:某家 harness 存在会话数据即视为已安装。按 `p` 按 harness 分组浏览所有项目并切换;树头部显示当前数据源(`[Qoder]`/`[Claude Code]`)。限制自动探测:在 `config.toml` 里设 `[harness] enabled = ["qoder", "claude"]`;命令行位置参数可临时覆盖白名单。
+自动探测规则:某家 harness 存在会话数据即视为已安装。按 `p` 按 harness 分组浏览所有项目并切换;树头部显示当前数据源(`[Claude Code]`/`[Codex]`)。限制自动探测:在 `config.toml` 里设 `[harness] enabled = ["claude", "codex"]`;命令行位置参数可临时覆盖白名单。
 
-别名、归档标记等状态存在 `~/.config/sessiontree/state.json`;用 `SESSIONTREE_DATA_DIR` 覆盖目录。**默认不触碰会话数据**——唯一例外是改名弹窗里的显式"写真名"模式(`r` 后 `↑`/`↓` 切换),需要确认后由 harness 自己写:Qoder / Claude Code / pi 通过隐藏 tmux 会话里的 `-n` 参数恢复(需要 `tmux`;resume 会追加少量正常运行记录),Hermes 用原生 `sessions rename` 命令。成功以 harness 存储中出现新名为准,之后才清你的别名;超时或失败则什么都不改。活跃会话与不支持的 harness(OpenCode、Mimocode、CodeBuddy)该选项灰显并显示原因。
+别名、归档标记等状态存在 `~/.config/sessiontree/state.json`;用 `SESSIONTREE_DATA_DIR` 覆盖目录。**默认不触碰会话数据**——唯一例外是改名弹窗里的显式"写真名"模式(`r` 后 `↑`/`↓` 切换),需要确认后由 harness 自己写:Qoder / Claude Code / pi 通过隐藏 tmux 会话里的 `-n` 参数恢复(需要 `tmux`;resume 会追加少量正常运行记录),Hermes 用原生 `sessions rename` 命令。成功以 harness 存储中出现新名为准,之后才清你的别名;超时或失败则什么都不改。活跃会话与不支持的 harness(Codex、OpenCode、Mimocode、CodeBuddy)该选项灰显并显示原因。
 
 **对话记录浏览器**:按 `Tab` 把底部面板展开成可滚动列表,显示高亮会话里你发过的每条 prompt 全文(AI 回复有意排除——用户 prompt 是各家 harness 之间最稳定的字段)。`↑`/`↓` 逐条移动,`PgUp`/`PgDn`/`Home`/`End` 跳转,`/` 搜索你的 prompt 并用 `n`/`N` 循环匹配,Enter 恢复会话(harness CLI 无法定位到某条 turn,所以总是从末尾打开),`Tab` 收起。footer 上下文感知:每个面板只显示自己的键。面板高度:`[ui] dialog_height`(默认 0.6)。树被压矮时立绘等比缩小;设 `[art] shrink = "clip"` 可保持原大、下半身被遮挡。
 
@@ -155,7 +155,7 @@ pip install rembg && rembg i -m isnet-anime input.jpg output.png
 
 ## 平台支持
 
-v2 支持 Linux / WSL 上的 Qoder、Claude Code、OpenCode、Mimocode、Hermes、CodeBuddy、pi 七家 CLI。Qoder、Claude Code、CodeBuddy、pi 读取 JSONL 会话文件;OpenCode、Mimocode(OpenCode 家族存储)、Hermes 直接(只读)读 SQLite 数据库,内部子会话(subagent 任务、检查点写入者)会被过滤,树里只显示你自己的会话与 fork。OpenCode 家族 CLI 不原生记录 fork 谱系(`--fork` 复制历史但不存父链接),sessiontree 对自己 spawn 的 fork(`f` 键)自行记录谱系并嵌套进树;外部 fork 仍以兄弟节点出现。Hermes 用会话内 `/branch` 原生记录谱系,但没有外部 fork 参数,所以 `f` 键显示提示而不 spawn。写真名改名支持 Qoder、Claude Code、pi(tmux 驱动 `-n` resume;WSL 下 Windows 侧 `claude.exe` 可用)与 Hermes(`sessions rename`,写 harness 标题;Hermes 会话内 display name 若已设置,树里优先显示它)。WSL 下自动读取 Windows 侧的 Claude Code 数据;Windows 形态工作目录映射回 WSL 路径;本机不可达的会话目录仍会列出,但拒绝 spawn,而不是在错误目录启动。macOS 未测试。
+v2 支持 Linux / WSL 上的 Claude Code、Codex、OpenCode、pi、Qoder、Mimocode、Hermes、CodeBuddy 八家 CLI。Claude Code、Qoder、CodeBuddy 读取 JSONL 会话文件;pi 读取 JSONL(文件头部原生谱系);Codex 读取 rollout JSONL(用户提问来自 `event_msg` 记录);OpenCode、Mimocode(OpenCode 家族存储)、Hermes 直接(只读)读 SQLite 数据库,内部子会话(subagent 任务、检查点写入者)会被过滤,树里只显示你自己的会话与 fork。Codex 与 OpenCode 家族 CLI 不原生记录 fork 谱系(`--fork` 复制历史但不存父链接),sessiontree 对自己 spawn 的 fork(`f` 键)自行记录谱系并嵌套进树;外部 fork 仍以兄弟节点出现。Hermes 用会话内 `/branch` 原生记录谱系,但没有外部 fork 参数,所以 `f` 键显示提示而不 spawn。写真名改名支持 Qoder、Claude Code、pi(tmux 驱动 `-n` resume;WSL 下 Windows 侧 `claude.exe` 可用)与 Hermes(`sessions rename`,写 harness 标题;Hermes 会话内 display name 若已设置,树里优先显示它)。WSL 下自动读取 Windows 侧的 Claude Code 数据;Windows 形态工作目录映射回 WSL 路径;本机不可达的会话目录仍会列出,但拒绝 spawn,而不是在错误目录启动。macOS 未测试。
 
 ## 文档
 

@@ -77,7 +77,7 @@ Bad config never crashes the app — it falls back to defaults and shows a warni
 
 ## Tips
 
-- **Multi-harness** — `sessiontree opencode` limits to one harness for a run; `[harness] enabled = ["qoder", "claude"]` in `config.toml` restricts auto-detection permanently. The tree labels the active source in the header.
+- **Multi-harness** — `sessiontree opencode` limits to one harness for a run; `[harness] enabled = ["claude", "codex"]` in `config.toml` restricts auto-detection permanently. The tree labels the active source in the header.
 - **Non-standard locations** — every harness path is overridable with a `SESSIONTREE_*` variable (see [environment variables](CONFIGURATION.md#environment-variables)).
 - **WSL** — Claude Code data stored on the Windows side is read automatically; a session whose directory can't be reached locally is still listed but refuses to spawn rather than launch in the wrong place. `claude.exe` under WSL works with real-name rename.
 - **Archiving** — `h` tucks a session away; `--all` shows archived ones even when hidden.

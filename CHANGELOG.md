@@ -2,6 +2,13 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [2.9.0] — 2026-08-02
+
+- **Codex adapter** — new harness: OpenAI Codex CLI, read from its rollout JSONL under `~/.codex/sessions` (user prompts come from `event_msg` records; `codex resume` / `codex fork` subcommands; projects grouped by the cwd recorded in each session header). Codex stores no native parent link, so forks rely on the sidecar lineage layer. Supported harnesses are now Claude Code, Codex, OpenCode, pi, Qoder, Mimocode, Hermes, and CodeBuddy.
+- **Canonical harness order** — the registry, the `p` picker, CLI choices, the config template, and every doc now list harnesses in market-share-first order (Claude Code, Codex, OpenCode, pi, Qoder first five) instead of Qoder-first.
+- **Faster project picker** — opening `p` no longer freezes while projects are scanned: the scans now run in a background thread, with counts appearing as they're ready (previously the first visit to a large harness page blocked the UI for over a second).
+- **`s` and `/` always visible** — the settings and filter keys join the footer (Tab / f / r / / / p / s / ? / q); the rest stay in the `?` help dialog.
+
 ## [2.8.1] — 2026-08-01
 
 - **Search dialog navigation** — `Tab` now cycles input → results → preview inside the `g` dialog; the preview pane scrolls long prompts (↑/↓, PgUp/PgDn when focused), every focus step is framed with a visible selection box, and `Enter` resumes the highlighted hit from the preview (the Enter no longer leaks to the tree underneath).

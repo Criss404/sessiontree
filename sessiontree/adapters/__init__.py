@@ -1,9 +1,14 @@
-"""Adapter registry: one HarnessAdapter per supported harness."""
+"""Adapter registry: one HarnessAdapter per supported harness.
+
+Order = market-share-first (REQUIREMENTS §31.3): claude, codex, opencode,
+pi, qoder first five; the rest keep their original relative order.
+"""
 from __future__ import annotations
 
 from .base import HarnessAdapter
 from .claude_code import ClaudeCodeAdapter
 from .codebuddy import CodebuddyAdapter
+from .codex import CodexAdapter
 from .hermes import HermesAdapter
 from .mimocode import MimocodeAdapter
 from .opencode import OpenCodeAdapter
@@ -11,13 +16,14 @@ from .pi import PiAdapter
 from .qoder import QoderAdapter
 
 ADAPTERS: dict[str, HarnessAdapter] = {
-    "qoder": QoderAdapter(),
     "claude": ClaudeCodeAdapter(),
+    "codex": CodexAdapter(),
     "opencode": OpenCodeAdapter(),
+    "pi": PiAdapter(),
+    "qoder": QoderAdapter(),
     "mimocode": MimocodeAdapter(),
     "hermes": HermesAdapter(),
     "codebuddy": CodebuddyAdapter(),
-    "pi": PiAdapter(),
 }
 
 

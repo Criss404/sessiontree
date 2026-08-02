@@ -127,9 +127,9 @@ dialog_height = 0.6  # Tab 展开对话记录栏时占屏高比例(0.2-0.9)
 
 [harness]
 # 多 harness 支持:留空或删除本节 = 自动探测所有已适配且本机存在数据的 harness
-# (已适配:qoder / claude / opencode / mimocode / hermes / codebuddy / pi)。
+# (已适配:claude / codex / opencode / pi / qoder / mimocode / hermes / codebuddy)。
 # 只想看其中几家时列出白名单,如:
-# enabled = ["qoder", "claude"]
+# enabled = ["claude", "codex"]
 # 命令行位置参数 `sessiontree <harness>` 可临时限定单家,不受此白名单约束。
 """
 

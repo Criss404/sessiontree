@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install tmux (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y tmux
+      - name: Install package
+        run: pip install -e .
+      - name: Lint
+        run: pip install pyflakes && python -m pyflakes sessiontree/ tests/ contrib/branch-charter/
+      - name: Test config
+        run: python tests/test_config.py
+      - name: Test e2e
+        run: python tests/test_e2e.py
+      - name: Test branch-charter
+        run: python contrib/branch-charter/test_branch_charter.py
+
+  package:
+    name: wheel build & smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        run: pip wheel . --no-deps -w dist
+      - name: Verify bundled art is inside the wheel
+        run: python -c "import zipfile, glob; w = glob.glob('dist/*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert any(n.endswith('sessiontree/assets/sailor.png') for n in names), names"
+      - name: Install from wheel and smoke-test the entry point
+        run: |
+          pip install dist/*.whl
+          sessiontree --help
+          sessiontree --init-config

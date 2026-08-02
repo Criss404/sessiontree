@@ -21,7 +21,7 @@ The suites are plain assert-scripts (no pytest dependency), run from the repo ro
 
 ```bash
 .venv/bin/python tests/test_config.py      # config loading/merging/fallback, skins, CLI flags
-.venv/bin/python tests/test_e2e.py         # 17 groups of end-to-end key-press scenarios (Textual pilot)
+.venv/bin/python tests/test_e2e.py         # 18 groups of end-to-end key-press scenarios (Textual pilot)
 .venv/bin/python contrib/branch-charter/test_branch_charter.py   # 8 groups, self-contained
 ```
 

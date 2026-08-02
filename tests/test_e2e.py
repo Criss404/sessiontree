@@ -1455,9 +1455,9 @@ async def run_rename() -> None:
 
     # capability matrix (REQUIREMENTS §27.1)
     caps = {n: get_adapter(n).supports_rename for n in
-            ("qoder", "claude", "pi", "hermes", "opencode", "mimocode", "codebuddy")}
+            ("qoder", "claude", "pi", "hermes", "opencode", "mimocode", "codebuddy", "codex")}
     assert caps == {"qoder": True, "claude": True, "pi": True, "hermes": True,
-                    "opencode": False, "mimocode": False, "codebuddy": False}, caps
+                    "opencode": False, "mimocode": False, "codebuddy": False, "codex": False}, caps
 
     a, b, c = setup()
     old = time.time() - 3600
@@ -1659,11 +1659,12 @@ async def run_ux27() -> None:
         await pilot.pause()
         assert not isinstance(app.screen, HelpScreen), "Esc 应关闭帮助弹窗"
         assert app._project_history, "帮助窗 Esc 不得弹项目历史"
-        # 2) footer slimmed: hidden keys still functional
+        # 2) footer slimmed: hidden keys still functional; s and / always visible
         shows = {bd.key: bd.show for bd in app.BINDINGS}
         assert shows["question_mark"] and shows["f"] and shows["tab"] and shows["q"]
         assert shows["r"] and shows["p"], "r/p 属常用键应外显"
-        assert not shows["h"] and not shows["u"] and not shows["v"] and not shows["slash"] and not shows["s"], shows
+        assert shows["slash"] and shows["s"], "s 设置与 / 过滤应常显"
+        assert not shows["h"] and not shows["u"] and not shows["v"], shows
         await pilot.press("s")
         await pilot.pause()
         assert isinstance(app.screen, SettingsScreen), "隐藏的 s 键应仍然可用"
@@ -1960,6 +1961,136 @@ async def run_search() -> None:
     print("SEARCH TESTS PASSED")
 
 
+def make_codex_session(root: Path, sid: str, cwd: Path, ts: str, turns: list[str],
+                       parent: str | None = None) -> None:
+    """Synthetic codex rollout file (type/timestamp/payload wrapper, §31)."""
+    d = root / "sessions" / "2026" / "08" / "01"
+    d.mkdir(parents=True, exist_ok=True)
+    meta = {"session_id": sid, "cwd": str(cwd), "id": f"id-{sid}", "source": "cli",
+            "thread_source": "user", "originator": "codex-tui", "cli_version": "0.146.0",
+            "model_provider": "openai", "context_window": 200000, "history_mode": "auto"}
+    if parent:
+        meta["parent_session_id"] = parent  # not written by the current CLI; future-proof path
+    recs = [{"type": "session_meta", "timestamp": ts, "payload": meta}]
+    for i, t in enumerate(turns):
+        recs += [
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "task_started", "cwd": str(cwd)}},
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "user_message", "message": t,
+                                                               "text_elements": [], "audio": None,
+                                                               "images": None, "local_audio": None,
+                                                               "local_images": None}},
+            {"type": "response_item", "timestamp": ts, "payload": {"type": "message", "role": "developer",
+                                                                   "content": [{"type": "input_text", "text": f"答复{i}"}]}},
+            {"type": "response_item", "timestamp": ts, "payload": {"type": "reasoning", "summary": [{"text": "想"}]}},
+            {"type": "response_item", "timestamp": ts, "payload": {"type": "function_call", "name": "shell"}},
+            {"type": "response_item", "timestamp": ts, "payload": {"type": "function_call_output", "output": "ok"}},
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "token_count", "input_tokens": 1, "output_tokens": 1}},
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "task_complete", "cwd": str(cwd)}},
+        ]
+    recs += [{"type": "world_state", "timestamp": ts, "payload": {"cwd": str(cwd)}},
+             {"type": "turn_context", "timestamp": ts, "payload": {"context_window": 200000}}]
+    (d / f"rollout-{ts[:19].replace(':', '-')}-{sid}.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in recs), encoding="utf-8")
+
+
+async def run_codex() -> None:
+    import shutil as _shutil
+
+    from sessiontree.adapters import available_adapters, get_adapter
+    from sessiontree.tree import build_forest
+
+    CX = Path("/tmp/sessiontree-codex-root")
+    _shutil.rmtree(CX, ignore_errors=True)
+    CX.mkdir(parents=True)
+    cwd_a = Path("/tmp/sessiontree-codex-proj-a")
+    cwd_b = Path("/tmp/sessiontree-codex-proj-b")
+    cwd_a.mkdir(exist_ok=True)
+    cwd_b.mkdir(exist_ok=True)
+    make_codex_session(CX, "cx-root-1", cwd_a, "2026-08-01T10:00:00.000Z", ["Codex第一问", "Codex第二问"])
+    make_codex_session(CX, "cx-b-1", cwd_b, "2026-08-01T11:00:00.000Z", ["B项目提问"])
+    make_codex_session(CX, "cx-branch-1", cwd_a, "2026-08-01T12:00:00.000Z", ["子分支提问"],
+                       parent="cx-root-1")
+    # noise-only session: no user turns -> dropped
+    (CX / "sessions" / "2026" / "08" / "01" / "rollout-2026-08-01T09-00-00-cx-empty-1.jsonl").write_text(
+        "\n".join([
+            json.dumps({"type": "session_meta", "timestamp": "2026-08-01T09:00:00.000Z",
+                        "payload": {"session_id": "cx-empty-1", "cwd": str(cwd_a), "id": "i1",
+                                    "source": "cli", "thread_source": "user"}}),
+            json.dumps({"type": "event_msg", "timestamp": "2026-08-01T09:00:00.000Z",
+                        "payload": {"type": "token_count", "input_tokens": 1, "output_tokens": 1}}),
+        ]), encoding="utf-8")
+    os.environ["SESSIONTREE_CODEX_SESSIONS"] = str(CX)
+    old = time.time() - 3600  # not active: no enter-confirm on resume
+    for f in CX.rglob("*.jsonl"):
+        os.utime(f, (old, old))
+    FAKE_CX = Path("/tmp/sessiontree-test-bin/fakecodex")
+    FAKE_CX.write_text('#!/bin/sh\necho "$@" > /tmp/sessiontree-codex-args\necho "cwd=$(pwd)" >> /tmp/sessiontree-codex-args\n')
+    FAKE_CX.chmod(0o755)
+    os.environ["SESSIONTREE_CODEX_BIN"] = str(FAKE_CX)
+    adapter = get_adapter("codex")
+
+    # projects grouped by cwd
+    assert adapter.list_projects() == [cwd_a, cwd_b], f"按 cwd 分组: {adapter.list_projects()}"
+    sa = adapter.scan_project(cwd_a)
+    sb = adapter.scan_project(cwd_b)
+    assert [s.session_id for s in sa] == ["cx-root-1", "cx-branch-1"], "cwd-a 视角两个会话"
+    assert [s.session_id for s in sb] == ["cx-b-1"], "cwd-b 视角一个会话"
+
+    root = next(s for s in sa if s.session_id == "cx-root-1")
+    assert root.cwd == str(cwd_a) and root.session_id == "cx-root-1"
+    assert root.message_count == 2, f"噪音记录不应计轮次: {root.message_count}"
+    assert root.first_user_text == "Codex第一问"
+    assert [t.text for t in adapter.user_turns(root)] == ["Codex第一问", "Codex第二问"]
+    assert adapter.preview_user_texts(root) == ["Codex第一问", "Codex第二问"]
+    assert root.last_timestamp is not None, "wrapper timestamp 应被解析"
+    assert root.ai_title is None and root.custom_title is None, "Codex 无标题字段"
+    assert root.forked_from_session is None
+
+    branch = next(s for s in sa if s.session_id == "cx-branch-1")
+    assert branch.forked_from_session == "cx-root-1", "防御性 parent_session_id 解析"
+    roots = build_forest(sa + sb, State())
+    rn = next(r for r in roots if r.session_id == "cx-root-1")
+    assert any(c.session_id == "cx-branch-1" for c in rn.children), "未来谱系字段免费成树"
+
+    # detection + whitelist
+    names = [a.name for a in available_adapters([])]
+    assert "codex" in names, f"探测应含 codex: {names}"
+    assert [a.name for a in available_adapters(["codex"])] == ["codex"]
+
+    # resolve_project: full path or basename; cwd exact match
+    assert adapter.resolve_project("sessiontree-codex-proj-a") == cwd_a, "按 basename 匹配"
+    assert adapter.resolve_project(str(cwd_b)) == cwd_b, "按全路径匹配"
+    assert adapter.resolve_project("no-such-project") is None
+    old_cwd = os.getcwd()
+    try:
+        os.chdir(cwd_b)
+        assert adapter.resolve_project(None) == cwd_b, "无参按当前目录精确匹配"
+    finally:
+        os.chdir(old_cwd)
+
+    # spawn: codex resume <id> / codex fork <id> (subcommand style, §31)
+    Path("/tmp/sessiontree-codex-args").write_text("")
+    app = SessionTreeApp(project_dir=cwd_a, state=State(), adapter=adapter, adapters=[adapter])
+    async with app.run_test(size=(120, 40)) as pilot:
+        assert "[Codex]" in app.sub_title
+        tree = app.query_one("#tree", Tree)
+        tree.move_cursor(find(tree.root, "Codex第一问"))
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        args = Path("/tmp/sessiontree-codex-args").read_text()
+        assert "resume cx-root-1" in args, f"Codex resume 参数错误: {args!r}"
+        Path("/tmp/sessiontree-codex-args").write_text("")
+        tree.move_cursor(find(tree.root, "Codex第一问"))
+        await pilot.press("f")
+        await pilot.pause()
+        await pilot.press("enter")  # skip fork naming
+        await pilot.pause(0.3)
+        args = Path("/tmp/sessiontree-codex-args").read_text()
+        assert "fork cx-root-1" in args, f"Codex fork 参数错误: {args!r}"
+    print("CODEX TESTS PASSED")
+
+
 def tr_probe(scr) -> bool:
     from sessiontree.i18n import tr as _tr
     return scr.title_text == _tr("fork.name.title")
@@ -1983,3 +2114,4 @@ if __name__ == "__main__":
     asyncio.run(run_rename())
     asyncio.run(run_ux27())
     asyncio.run(run_search())
+    asyncio.run(run_codex())

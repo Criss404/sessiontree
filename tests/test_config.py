@@ -90,6 +90,11 @@ print('numeric fallback OK')
 assert main(['qoder','--project','zzz-no-such-project'])==1
 assert main(['qoder','--print','--project','zzz-no-such-project'])==1
 print('invalid --project OK')
+
+# 4d. dash-leading slugs parse (real Qoder/CC form, /home/x -> -home-x; argparse
+# would otherwise read them as flags and die before our error path)
+assert main(['qoder','--project','-home-user-some-proj','--print'])==1
+print('dash-leading --project OK')
 print('ALL CONFIG TESTS PASSED')
 
 # 5. skin system

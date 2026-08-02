@@ -77,7 +77,7 @@ sessiontree --init-config    # 生成带注释的 config.toml + theme.tcss
 
 ## 小贴士
 
-- **多 harness** — `sessiontree opencode` 单次限定一家;`config.toml` 里 `[harness] enabled = ["qoder", "claude"]` 永久限制自动探测。树头部显示当前数据源。
+- **多 harness** — `sessiontree opencode` 单次限定一家;`config.toml` 里 `[harness] enabled = ["claude", "codex"]` 永久限制自动探测。树头部显示当前数据源。
 - **非常规位置** — 每家的路径都能用 `SESSIONTREE_*` 变量覆盖(见[环境变量](CONFIGURATION.zh-CN.md#环境变量))。
 - **WSL** — 自动读取 Windows 侧的 Claude Code 数据;本机不可达的会话目录仍会列出,但拒绝 spawn,而不是在错误目录启动。`claude.exe` 在 WSL 下可用于写真名改名。
 - **归档** — `h` 收起一条会话;`--all` 在隐藏时也显示归档项。

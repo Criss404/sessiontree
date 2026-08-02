@@ -217,7 +217,7 @@ class ProjectScreen(ModalScreen["tuple | None"]):
         super().__init__()
         self.groups = groups  # list[(adapter, list[Path])]
         self.current = current  # (adapter, Path) | None
-        self._scan_cache: dict = {}  # (harness, path) -> sessions; scan each project once per open
+        self._scan_cache: dict = {}  # (harness, path) -> sessions, filled by a background pre-scan
         self.active = 0
         if current is not None:  # open on the current project's harness
             for i, (adapter, _) in enumerate(groups):
@@ -226,15 +226,32 @@ class ProjectScreen(ModalScreen["tuple | None"]):
                     break
 
     def _scan(self, adapter, path):
-        key = (adapter.name, str(path))
-        if key not in self._scan_cache:
-            self._scan_cache[key] = adapter.scan_project(path)
-        return self._scan_cache[key]
+        """Sessions for a project, or None while the pre-scan is still running."""
+        return self._scan_cache.get((adapter.name, str(path)))
+
+    def _pre_scan(self) -> None:
+        """Scan every project off the UI thread; first Tab per harness used to
+        block for seconds on large stores (e.g. 1.4s for 9 Qoder projects)."""
+
+        def worker() -> None:
+            for adapter, projects in self.groups:
+                for p in projects:
+                    key = (adapter.name, str(p))
+                    if key in self._scan_cache:
+                        continue
+                    try:
+                        self._scan_cache[key] = adapter.scan_project(p)
+                    except Exception:
+                        self._scan_cache[key] = []
+            self.app.call_from_thread(self._rebuild)
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def compose(self) -> ComposeResult:
         yield Vertical(Static(id="proj-head"), ListView(id="proj-list"), id="project-box")
 
     def on_mount(self) -> None:
+        self._pre_scan()
         self._rebuild()
 
     def _rebuild(self) -> None:
@@ -255,12 +272,13 @@ class ProjectScreen(ModalScreen["tuple | None"]):
         items = []
         for j, p in enumerate(projects):
             sessions = self._scan(adapter, p)
-            name = adapter.project_display_name(p, sessions)
+            name = adapter.project_display_name(p, sessions or [])
             is_cur = self.current is not None and adapter is self.current[0] and p == self.current[1]
             if is_cur:
                 cur_index = j  # start the highlight on the current project
             mark = "→ " if is_cur else "  "  # marks the project you're currently in
-            items.append(ListItem(Label(Text(f"{mark}{name}  ({len(sessions)} sessions)")), name=f"{adapter.name}\x1f{p}"))
+            count = "…" if sessions is None else f"{len(sessions)} sessions"
+            items.append(ListItem(Label(Text(f"{mark}{name}  ({count})")), name=f"{adapter.name}\x1f{p}"))
         lv.extend(items)
         lv.focus()
         self.call_after_refresh(lambda: setattr(lv, "index", cur_index))
@@ -1278,9 +1296,9 @@ def build_app_class() -> type[SessionTreeAppBase]:
             Binding("h", "archive", tr("key.archive"), show=False),
             Binding("u", "unarchive", tr("key.unarchive"), show=False),
             Binding("v", "toggle_archived", tr("key.view_archived"), show=False),
-            Binding("slash", "start_filter", tr("key.filter"), show=False),
+            Binding("slash", "start_filter", tr("key.filter")),
             Binding("p", "pick_project", tr("key.project")),
-            Binding("s", "open_settings", tr("key.settings"), show=False),
+            Binding("s", "open_settings", tr("key.settings")),
             Binding("g", "open_search", tr("key.search"), show=False),
             Binding("question_mark", "help", tr("key.help")),
             Binding("escape", "clear_filter", "", show=False),

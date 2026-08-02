@@ -59,6 +59,19 @@ def choose_start(adapters: list[HarnessAdapter], args_project: str | None) -> tu
 
 
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    # Qoder/Claude Code project slugs start with '-' (/home/x -> -home-x); argparse
+    # would read them as flags, so bind dash-leading values to --project explicitly.
+    fixed: list[str] = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--project" and i + 1 < len(argv) and argv[i + 1].startswith("-"):
+            fixed.append(f"--project={argv[i + 1]}")
+            i += 2
+        else:
+            fixed.append(argv[i])
+            i += 1
     ap = argparse.ArgumentParser(prog="sessiontree", description="Fork lineage tree for CLI agent sessions")
     ap.add_argument("harness", nargs="?", default=None, choices=list(ADAPTERS),
                     help="limit to one harness; omit to auto-detect installed harnesses")
@@ -66,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--print", dest="print_only", action="store_true", help="print text tree and exit")
     ap.add_argument("--all", dest="show_archived", action="store_true", help="include archived sessions")
     ap.add_argument("--init-config", action="store_true", help="generate commented config.toml + theme.tcss templates")
-    args = ap.parse_args(argv)
+    args = ap.parse_args(fixed)
 
     if args.init_config:
         from .config import init_config_files

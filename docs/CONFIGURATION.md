@@ -99,7 +99,7 @@ image = "~/Pictures/miku.png"
 |---|---|---|
 | `enabled` | `[]` | whitelist of harness ids; empty/absent = auto-detect all adapted harnesses with data on this machine |
 
-Adapted harness ids: `qoder`, `claude`, `opencode`, `mimocode`, `hermes`, `codebuddy`, `pi`. The positional argument (`sessiontree <harness>`) overrides the whitelist for that run.
+Adapted harness ids, in canonical (market-share-first) order: `claude`, `codex`, `opencode`, `pi`, `qoder`, `mimocode`, `hermes`, `codebuddy`. The positional argument (`sessiontree <harness>`) overrides the whitelist for that run.
 
 ## Skins
 
@@ -119,20 +119,22 @@ Switching skins inside the TUI (`s` menu) remembers the choice in `state.json`, 
 | Variable | Overrides | Default |
 |---|---|---|
 | `SESSIONTREE_DATA_DIR` | sessiontree's own state/config directory | `~/.config/sessiontree` |
+| `SESSIONTREE_CLAUDE_BIN` | Claude Code binary (spawn / rename) | `claude` or `claude.exe` on PATH |
+| `SESSIONTREE_CLAUDE_PROJECTS` | Claude Code projects root | `~/.claude/projects` (WSL: also `/mnt/c/Users/*/.claude/projects`) |
+| `SESSIONTREE_CODEX_BIN` | Codex binary | `codex` on PATH |
+| `SESSIONTREE_CODEX_SESSIONS` | Codex sessions root | `~/.codex/sessions` |
+| `SESSIONTREE_OPENCODE_BIN` | OpenCode binary | `opencode` on PATH |
+| `SESSIONTREE_OPENCODE_DB` | OpenCode database | `~/.local/share/opencode/opencode.db` |
+| `SESSIONTREE_PI_BIN` | pi binary | `pi` on PATH |
+| `SESSIONTREE_PI_SESSIONS` | pi sessions directory | `~/.pi/agent/sessions` |
 | `SESSIONTREE_QODER_BIN` | Qoder binary (spawn / rename) | `qodercli` on PATH |
 | `SESSIONTREE_QODER_PROJECTS` | Qoder projects root | `~/.qoder/projects` |
-| `SESSIONTREE_CLAUDE_BIN` | Claude Code binary (spawn / rename) | `claude` or `claude.exe` on PATH |
-| `SESSIONTREE_OPENCODE_BIN` | OpenCode binary | `opencode` on PATH |
 | `SESSIONTREE_MIMOCODE_BIN` | Mimocode binary | `mimocode` on PATH |
-| `SESSIONTREE_HERMES_BIN` | Hermes binary | `hermes` on PATH |
-| `SESSIONTREE_CODEBUDDY_BIN` | CodeBuddy binary | `codebuddy` on PATH |
-| `SESSIONTREE_PI_BIN` | pi binary | `pi` on PATH |
-| `SESSIONTREE_CLAUDE_PROJECTS` | Claude Code projects root | `~/.claude/projects` (WSL: also `/mnt/c/Users/*/.claude/projects`) |
-| `SESSIONTREE_CODEBUDDY_PROJECTS` | CodeBuddy projects root | `~/.codebuddy/projects` |
-| `SESSIONTREE_OPENCODE_DB` | OpenCode database | `~/.local/share/opencode/opencode.db` |
 | `SESSIONTREE_MIMOCODE_DB` | Mimocode database | `~/.local/share/mimocode/mimocode.db` |
+| `SESSIONTREE_HERMES_BIN` | Hermes binary | `hermes` on PATH |
 | `SESSIONTREE_HERMES_DB` | Hermes database | `~/.hermes/state.db` |
-| `SESSIONTREE_PI_SESSIONS` | pi sessions directory | `~/.pi/agent/sessions` |
+| `SESSIONTREE_CODEBUDDY_BIN` | CodeBuddy binary | `codebuddy` on PATH |
+| `SESSIONTREE_CODEBUDDY_PROJECTS` | CodeBuddy projects root | `~/.codebuddy/projects` |
 
 ## Command-line flags
 
@@ -142,7 +144,7 @@ sessiontree [harness] [options]
 
 | Flag | Meaning |
 |---|---|
-| `harness` (positional) | limit to one harness: `qoder`, `claude`, `opencode`, `mimocode`, `hermes`, `codebuddy`, `pi` |
+| `harness` (positional) | limit to one harness: `claude`, `codex`, `opencode`, `pi`, `qoder`, `mimocode`, `hermes`, `codebuddy` |
 | `--project SLUG` | open a specific project slug within the selected harness (default: current directory); unknown slugs error out |
 | `--print` | print a text tree and exit (non-interactive) |
 | `--all` | include archived sessions |
