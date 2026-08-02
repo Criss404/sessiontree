@@ -49,6 +49,7 @@ sessiontree --init-config    # 写 config.toml + theme.tcss(绝不覆盖已有�
 | `active_window` | `120` | 活跃会话判定窗口(距上次写入的秒数) |
 | `transparent` | `false` | `true` = ANSI 透明模式,终端背景图透出(需在终端模拟器里设背景图,如 Windows Terminal 的 `backgroundImage`) |
 | `dialog_height` | `0.6` | 对话记录栏高度占屏比例(0.2–0.9) |
+| `agent_width` | `0.45` | agent 面板宽度占屏比例(树占其余) |
 
 ### `[format]`
 
@@ -100,6 +101,16 @@ image = "~/Pictures/miku.png"
 | `enabled` | `[]` | harness id 白名单;空/缺省 = 自动探测所有已适配且本机有数据的 harness |
 
 已适配 id(按市场占有率排序的规范顺序):`claude`、`codex`、`opencode`、`pi`、`qoder`、`mimocode`、`hermes`、`codebuddy`。命令行位置参数(`sessiontree <harness>`)可覆盖白名单(仅本次运行)。
+
+### `[agent]`
+
+agent 分析面板(`a` 键):问答由选中会话所属 harness 自己的 CLI 以非交互模式回答;文件型存储的 harness(Qoder、Claude Code、CodeBuddy、pi、Codex)支持面板,SQLite 型存储(OpenCode、Mimocode、Hermes)显示提示而不支持。
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `prompt_template` | `""` | 面板自定义 prompt;留空 = 内置四要素模板(跟随界面语言) |
+| `timeout` | `120` | 单次问答超时秒数(超时自动取消) |
+| `drafts_dir` | `""` | 草稿保存目录;留空 = `<数据目录>/drafts` |
 
 ## 皮肤
 
@@ -167,6 +178,8 @@ sessiontree [harness] [options]
 | `p` | 项目选择器(Tab / Shift+Tab 按 harness 翻页) |
 | `s` | 设置菜单(皮肤、语言、特效、立绘) |
 | `g` | 全文搜索当前项目全部会话的提问(输入即搜;Enter 恢复命中会话) |
+| `a` | agent 分析面板:用选中会话所属 harness 自己的 CLI 问答分支情况(对话式多轮;Esc 取消进行中的问答) |
+| `Ctrl+S` | 保存 agent 面板的最近一次回答:存草稿,或追加(带"AI 草稿,待确认"标注)到你用内置浏览器选择的文件 |
 | `?` | 完整键位参考弹窗 |
 | `Tab` | 打开对话记录浏览器(底部面板) |
 | `Ctrl+R` | 热重载 `config.toml` + `theme.tcss` |

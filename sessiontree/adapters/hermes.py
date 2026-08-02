@@ -29,6 +29,9 @@ class HermesAdapter(HarnessAdapter):
     def rename_command(self, session: SessionMeta, new_name: str) -> list[str] | None:
         return [self.binary(), "sessions", "rename", session.session_id, new_name]
 
+    def ask_command(self, prompt: str) -> list[str]:
+        return [self.binary(), "chat", "-q", prompt]
+
     def rename_applied(self, session: SessionMeta, new_name: str) -> bool:
         if not session.cwd:
             return False

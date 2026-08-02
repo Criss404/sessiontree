@@ -16,6 +16,28 @@ _STRINGS: dict[str, dict[str, str]] = {
         "key.quit": "退出",
         "key.help": "帮助",
         "key.search": "全文搜索",
+        "key.agent": "分析",
+        "key.save": "保存分析",
+        "agent.save_title": "保存分析结果(最近一次回答)",
+        "agent.save_draft": "存草稿(drafts 目录)",
+        "agent.save_browse": "追加到文件…(浏览选择)",
+        "agent.pick_title": "选择目标文件(u 上一级,Enter 选中,Esc 取消)",
+        "agent.append_block": "## {ts} 分支总结草稿(agent 生成,待确认)\n- 分支: {label}({harness})",
+        "agent.nothing_to_save": "还没有可保存的回答",
+        "agent.placeholder": "问 agent 这个分支…",
+        "agent.thinking": "(思考中… Esc 取消)",
+        "agent.q_prefix": "Q: ",
+        "agent.a_prefix": "A: ",
+        "agent.files_intro": "会话文件(请阅读):",
+        "agent.history_intro": "对话历史:",
+        "agent.question_prefix": "问题:",
+        "agent.no_selection": "先选中一个会话或分支",
+        "agent.no_files": "该 harness 的会话存在数据库里,暂不支持分析",
+        "agent.timeout": "等待超时,已取消",
+        "agent.failed": "(失败 rc={rc})",
+        "agent.template": "你是 sessiontree 的分支分析助手。请阅读下面给出的会话文件,回答用户的问题。总结默认按四要素组织:\n1. 这枝做了什么(主线脉络)\n2. 关键决策与理由\n3. 未完成事项/已知风险\n4. 一句话结论",
+        "agent.saved": "草稿已保存: {path}",
+        "agent.appended": "已追加到: {path}",
         "status.sessions": "{n} 会话",
         "status.archived": "{n} 归档",
         "status.filter": "过滤:{f}",
@@ -38,6 +60,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  v        显示/隐藏已归档\n"
             "  s        设置\n"
             "  g        全文搜索\n"
+            "  a        分析分支(agent 面板)\n"
+            "  Ctrl+S   保存分析结果(面板打开时)\n"
             "  ← →      收起 · 展开\n"
             "  Ctrl+R   重载配置\n"
             "  Ctrl+P   命令面板(默认关,设置里开)\n"
@@ -144,6 +168,28 @@ _STRINGS: dict[str, dict[str, str]] = {
         "key.quit": "Quit",
         "key.help": "Help",
         "key.search": "Search",
+        "key.agent": "Analyze",
+        "key.save": "Save analysis",
+        "agent.save_title": "Save analysis result (last answer)",
+        "agent.save_draft": "Save draft (drafts dir)",
+        "agent.save_browse": "Append to a file… (browse)",
+        "agent.pick_title": "Pick a target file (u = up, Enter = pick, Esc = cancel)",
+        "agent.append_block": "## {ts} branch summary draft (AI-generated, needs review)\n- branch: {label} ({harness})",
+        "agent.nothing_to_save": "Nothing to save yet",
+        "agent.placeholder": "Ask the agent about this branch…",
+        "agent.thinking": "(thinking… Esc cancels)",
+        "agent.q_prefix": "Q: ",
+        "agent.a_prefix": "A: ",
+        "agent.files_intro": "Session files (please read):",
+        "agent.history_intro": "Conversation history:",
+        "agent.question_prefix": "Question:",
+        "agent.no_selection": "Select a session or branch first",
+        "agent.no_files": "This harness stores sessions in a database; analysis is not supported yet",
+        "agent.timeout": "Timed out, cancelled",
+        "agent.failed": "(failed rc={rc})",
+        "agent.template": "You are sessiontree's branch analysis assistant. Read the session files below and answer the user's questions. Summaries follow four parts by default:\n1. What this branch did\n2. Key decisions and why\n3. Open items / risks\n4. One-line conclusion",
+        "agent.saved": "Draft saved: {path}",
+        "agent.appended": "Appended to: {path}",
         "status.sessions": "{n} sessions",
         "status.archived": "{n} archived",
         "status.filter": "filter:{f}",
@@ -166,6 +212,8 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  v        show/hide archived\n"
             "  s        settings\n"
             "  g        full-text search\n"
+            "  a        analyze branch (agent panel)\n"
+            "  Ctrl+S   save analysis result (panel open)\n"
             "  ← →      collapse · expand\n"
             "  Ctrl+R   reload config\n"
             "  Ctrl+P   command palette (off by default, enable in settings)\n"

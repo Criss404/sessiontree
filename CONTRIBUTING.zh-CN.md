@@ -21,7 +21,7 @@ python3 -m venv .venv
 
 ```bash
 .venv/bin/python tests/test_config.py      # 配置加载/合并/回退、皮肤、CLI 旗标
-.venv/bin/python tests/test_e2e.py         # 18 组端到端按键场景(Textual pilot)
+.venv/bin/python tests/test_e2e.py         # 19 组端到端按键场景(Textual pilot)
 .venv/bin/python contrib/branch-charter/test_branch_charter.py   # 8 组,自包含
 ```
 

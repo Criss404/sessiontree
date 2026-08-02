@@ -1,8 +1,12 @@
 """Harness-neutral data model and adapter interface."""
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
+import tempfile
 import time
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -12,6 +16,19 @@ from ..i18n import tr
 
 ACTIVE_WINDOW_SECONDS = 120
 LABEL_MAX_LEN = 60
+
+# Agent-panel questions run with a scratch working directory, so the sessions
+# they create land in a scratch project of the harness store instead of the
+# user's real projects; the picker hides those projects (REQUIREMENTS §34.1 Q4).
+AGENT_SCRATCH_MARK = "sessiontree-agent"
+
+
+def scratch_dir() -> Path:
+    return Path(tempfile.gettempdir()) / f"{AGENT_SCRATCH_MARK}-{uuid.uuid4().hex[:8]}"
+
+
+def is_scratch_project(path: Path) -> bool:
+    return AGENT_SCRATCH_MARK in str(path)
 
 
 @dataclass
@@ -128,6 +145,42 @@ class HarnessAdapter(ABC):
 
     def missing_binary_hint(self) -> str:
         return ""
+
+    # ---------- agent panel: single-shot non-interactive questions (v2.10) ----------
+
+    def ask_command(self, prompt: str) -> list[str]:
+        """Non-interactive single-shot command for one question (§34.1 Q2).
+
+        The `-p` convention covers the JSONL family (qoder, claude, codebuddy,
+        pi); subcommand-style CLIs (codex/opencode/mimo/hermes) override.
+        """
+        return [self.binary(), "-p", prompt]
+
+    def ask(self, prompt: str, cwd: Path, timeout: int = 120,
+            on_start=None) -> tuple[int, str]:
+        """Run one question in `cwd` (a scratch dir, so the resulting session
+        never touches the user's real projects); returns (returncode, output).
+        on_start(proc) lets the caller keep the process for cancellation."""
+        cwd.mkdir(parents=True, exist_ok=True)
+        try:
+            proc = subprocess.Popen(
+                self.ask_command(prompt), cwd=str(cwd),
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, start_new_session=True)
+        except FileNotFoundError:
+            return 127, tr("spawn.not_found", bin=self.binary(), hint=self.missing_binary_hint())
+        if on_start is not None:
+            on_start(proc)
+        try:
+            out, _ = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                proc.communicate()
+            except (ProcessLookupError, OSError):
+                pass
+            return 124, tr("agent.timeout")
+        return proc.returncode, (out or "").strip()
 
     def resume_command(self, session: SessionMeta, fork: bool = False) -> list[str]:
         cmd = [self.binary(), "--resume", session.session_id]

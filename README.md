@@ -30,6 +30,7 @@ CLI agent harnesses (Qoder, Claude Code, OpenCode) store forked conversations as
 - **Character art** 🎨 — your anime character rendered as quadrant-block art fused into the tree background, responsive to window size, zero terminal requirements
 - Active-session detection with soft warning before double-entering
 - **Zero extra moving parts** — no daemon, no LLM calls, no index files: session storage is read directly (read-only), everything runs offline
+- **Agent analysis panel** — select a session or branch and press `a` to open a conversational panel powered by the selected harness's own CLI: ask what the branch did, dig into its decisions, and keep asking. `Ctrl+S` saves the last answer as a draft or appends it — marked *AI draft, needs review* — to any file you pick with a built-in browser (the mainline's decision log included); recent targets are remembered per project. Questions run in a scratch workspace, so the generated sessions never pollute your tree
 - **Branch discipline hooks (contrib)** — [`contrib/branch-charter`](contrib/branch-charter/README.md) turns forking into a repeatable discipline: a forked session gets a charter reminding it to write its decision down when it concludes, and the parent session is nudged when a branch finishes — the lightweight alternative to LLM-generated merge summaries
 
 ## Install

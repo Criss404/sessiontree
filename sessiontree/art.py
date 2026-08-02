@@ -175,3 +175,22 @@ class ArtField:
         for col, char, style in cells:
             strip = paint_blank_cell(strip, source, offset + col, 1, char, base_style + style)
         return strip
+
+    def overlay_window(self, strip: Strip, y: int, base_style: Style,
+                       src_width: int, x0: int, x1: int) -> Strip:
+        """Overlay the art's cells whose *tree* x falls in [x0, x1), drawn into
+        strip columns [0, x1-x0) — the agent panel's translucent mask shows the
+        same art the tree draws, dimmed, so the picture stays continuous."""
+        cells = self.grid.get(y - self.top)
+        if not cells:
+            return strip
+        if self.anchor == "bottom-left":
+            offset = self.margin
+        else:
+            offset = src_width - self.cols - self.margin
+        source = strip
+        for col, char, style in cells:
+            tx = offset + col
+            if x0 <= tx < x1:
+                strip = paint_blank_cell(strip, source, tx - x0, 1, char, base_style + style)
+        return strip

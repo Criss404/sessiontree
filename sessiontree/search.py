@@ -59,7 +59,10 @@ class PromptIndex:
         self.built = False
 
     def build(self, state: State, project_dir: Path | None = None) -> None:
-        targets = [project_dir] if project_dir is not None else self.adapter.list_projects()
+        from .adapters.base import is_scratch_project
+
+        targets = [project_dir] if project_dir is not None else \
+            [p for p in self.adapter.list_projects() if not is_scratch_project(p)]
         with self._lock:
             seen: set[str] = set()
             for project in targets:

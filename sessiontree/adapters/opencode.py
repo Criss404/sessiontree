@@ -198,3 +198,6 @@ class OpenCodeAdapter(HarnessAdapter):
         if fork:
             cmd.append("--fork")
         return cmd
+
+    def ask_command(self, prompt: str) -> list[str]:
+        return [self.binary(), "run", prompt]

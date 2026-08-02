@@ -11,10 +11,11 @@ from .state import data_dir
 DEFAULTS: dict = {
     "icons": {"active": "●", "orphan": "⚡断链", "archived": "📦"},
     "colors": {"active": "red", "orphan": "yellow", "archived": "dim", "meta": "dim"},
-    "ui": {"preview_lines": 3, "label_max": 60, "active_window": 120, "transparent": False, "skin": "default", "dialog_height": 0.6},
+    "ui": {"preview_lines": 3, "label_max": 60, "active_window": 120, "transparent": False, "skin": "default", "dialog_height": 0.6, "agent_width": 0.45},
     "format": {"node": ""},
     "effects": {"enabled": "auto", "fps": 15, "fall_speed": 4, "density": 0.008, "chars": ["·", "✻"], "color": "grey62", "drift": 1.2},
     "art": {"image": "", "max_width": 0.6, "dim": 1.0, "crop": "full", "fps": 10, "anchor": "bottom-right", "margin": 1, "alpha_min": 40, "shrink": "scale"},
+    "agent": {"prompt_template": "", "timeout": 120, "drafts_dir": ""},
     "harness": {"enabled": []},
 }
 
@@ -131,6 +132,15 @@ dialog_height = 0.6  # Tab 展开对话记录栏时占屏高比例(0.2-0.9)
 # 只想看其中几家时列出白名单,如:
 # enabled = ["claude", "codex"]
 # 命令行位置参数 `sessiontree <harness>` 可临时限定单家,不受此白名单约束。
+
+[agent]
+# 分支分析面板(a 键):用选中会话所属 harness 自己的 CLI 非交互问答。
+# prompt_template 留空 = 用界面语言的默认四要素模板;自定义时写在这里。
+# timeout = 单次问答超时秒数(超时自动取消)
+# drafts_dir = 草稿保存目录(留空 = ~/.config/sessiontree/drafts)
+# prompt_template = ""
+# timeout = 120
+# drafts_dir = ""
 """
 
 TCSS_TEMPLATE = """\
@@ -176,6 +186,9 @@ class Config:
 
     def art(self, name: str):
         return self.data["art"].get(name, DEFAULTS["art"][name])
+
+    def agent(self, name: str):
+        return self.data["agent"].get(name, DEFAULTS["agent"][name])
 
     def harness_enabled(self) -> list[str]:
         val = self.data.get("harness", {}).get("enabled", [])

@@ -2,6 +2,10 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [2.10.0] — 2026-08-02
+
+- **Agent analysis panel** — select a session or branch and press `a`: a right-hand conversational panel powered by the selected harness's own CLI answers questions about the branch (what it did, key decisions, open items). Multi-turn history is stitched into each prompt; questions run in a scratch workspace so the generated sessions never pollute your tree; Esc cancels. `Ctrl+S` saves the last answer as a draft or appends it — marked *AI draft, needs review* — to any file you pick with a built-in browser; recent targets are remembered per project. File-backed harnesses (Qoder, Claude Code, CodeBuddy, pi, Codex) are supported; SQLite-backed stores (OpenCode, Mimocode, Hermes) show a hint instead. New `[agent]` config section (prompt template, timeout, drafts dir) and `[ui] agent_width`.
+
 ## [2.9.0] — 2026-08-02
 
 - **Codex adapter** — new harness: OpenAI Codex CLI, read from its rollout JSONL under `~/.codex/sessions` (user prompts come from `event_msg` records; `codex resume` / `codex fork` subcommands; projects grouped by the cwd recorded in each session header). Codex stores no native parent link, so forks rely on the sidecar lineage layer. Supported harnesses are now Claude Code, Codex, OpenCode, pi, Qoder, Mimocode, Hermes, and CodeBuddy.

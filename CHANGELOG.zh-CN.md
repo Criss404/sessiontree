@@ -2,6 +2,10 @@
 
 sessiontree 的所有重要变更。版本号跟随 `pyproject.toml`;`contrib/` 工具包独立版本。
 
+## [2.10.0] — 2026-08-02
+
+- **Agent 分析面板** — 选中会话/分支按 `a`:右侧对话面板,由所选 harness 自己的 CLI 回答分支情况(做了什么/关键决策/未完成事项)。多轮历史拼接进每次 prompt;问答在隔离工作区运行,产生的会话不污染你的树;Esc 取消。`Ctrl+S` 把最近一次回答存为草稿,或追加(带"AI 草稿,待确认"标注)到你用内置浏览器选择的文件;最近目标按项目记忆。文件型存储的 harness(Qoder、Claude Code、CodeBuddy、pi、Codex)支持;SQLite 型(OpenCode、Mimocode、Hermes)显示提示。新增 `[agent]` 配置节(prompt 模板/timeout/草稿目录)与 `[ui] agent_width`。
+
 ## [2.9.0] — 2026-08-02
 
 - **Codex 适配器** — 新 harness:OpenAI Codex CLI,读取 `~/.codex/sessions` 下的 rollout JSONL(用户提问来自 `event_msg` 记录;`codex resume` / `codex fork` 子命令;项目按会话头部记录的 cwd 分组)。Codex 不存原生父链接,fork 谱系由 sidecar 层记录。支持面现为 8 家:Claude Code、Codex、OpenCode、pi、Qoder、Mimocode、Hermes、CodeBuddy。

@@ -49,6 +49,7 @@ Values accept Textual/rich color names or hex, e.g. `"red"`, `"#ff79c6"`, `"bold
 | `active_window` | `120` | active-session detection window (seconds since last write) |
 | `transparent` | `false` | `true` = ANSI transparent mode, your terminal background image shows through (set the image in the terminal emulator, e.g. Windows Terminal `backgroundImage`) |
 | `dialog_height` | `0.6` | turn browser height as a fraction of the screen (0.2–0.9) |
+| `agent_width` | `0.45` | agent panel width as a fraction of the screen (tree takes the rest) |
 
 ### `[format]`
 
@@ -100,6 +101,16 @@ image = "~/Pictures/miku.png"
 | `enabled` | `[]` | whitelist of harness ids; empty/absent = auto-detect all adapted harnesses with data on this machine |
 
 Adapted harness ids, in canonical (market-share-first) order: `claude`, `codex`, `opencode`, `pi`, `qoder`, `mimocode`, `hermes`, `codebuddy`. The positional argument (`sessiontree <harness>`) overrides the whitelist for that run.
+
+### `[agent]`
+
+Agent analysis panel (`a` key): questions are answered by the selected session's own harness CLI in its non-interactive mode; the harnesses that store sessions in files (Qoder, Claude Code, CodeBuddy, pi, Codex) support the panel, SQLite-backed stores (OpenCode, Mimocode, Hermes) show a hint instead.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `prompt_template` | `""` | custom prompt for the panel; empty = the built-in four-part template (follows the UI language) |
+| `timeout` | `120` | seconds before a running question is cancelled |
+| `drafts_dir` | `""` | draft save directory; empty = `<data dir>/drafts` |
 
 ## Skins
 
@@ -167,6 +178,8 @@ sessiontree [harness] [options]
 | `p` | project picker (Tab / Shift+Tab page between harnesses) |
 | `s` | settings menu (skins, language, effects, art) |
 | `g` | full-text search across the current project's sessions (type-as-you-search; Enter resumes a hit) |
+| `a` | agent analysis panel: ask the selected session's own harness CLI about the branch (conversational, multi-turn; Esc cancels a running question) |
+| `Ctrl+S` | save the agent panel's last answer: as a draft, or appended (marked "AI draft, needs review") to a file you pick with a built-in browser |
 | `?` | full key reference dialog |
 | `Tab` | open the turn browser (bottom pane) |
 | `Ctrl+R` | hot-reload `config.toml` + `theme.tcss` |

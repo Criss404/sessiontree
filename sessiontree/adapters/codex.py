@@ -172,3 +172,6 @@ class CodexAdapter(JsonlFamilyAdapter):
         if fork:
             return [self.binary(), "fork", session.session_id]
         return [self.binary(), "resume", session.session_id]
+
+    def ask_command(self, prompt: str) -> list[str]:
+        return [self.binary(), "exec", prompt]

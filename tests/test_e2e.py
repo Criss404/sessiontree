@@ -2115,6 +2115,125 @@ async def run_codex() -> None:
     print("CODEX TESTS PASSED")
 
 
+async def run_analyze() -> None:
+    import shutil as _shutil
+
+    from sessiontree.agent_panel import AgentPanel
+    from sessiontree.save_target import FilePickerScreen, SaveTargetScreen
+    from sessiontree.state import data_dir
+    import sessiontree.adapters.qoder as PQ
+
+    AX = Path("/tmp/sessiontree-analyze-proj")
+    _shutil.rmtree(AX, ignore_errors=True)
+    AX.mkdir(parents=True)
+    for sid, title, text, forked in (("aa-1", "分析主线", "主线提问", None),
+                                     ("bb-1", "分析分支", "分支提问", "aa-1")):
+        recs = [{"type": "user", "uuid": str(uuid.uuid4()), "timestamp": "2026-07-28T09:00:00.000Z",
+                 "sessionId": sid, "message": {"role": "user", "content": text},
+                 "cwd": str(AX)}]
+        if forked:
+            recs[0]["forkedFrom"] = {"sessionId": forked, "messageUuid": str(uuid.uuid4())}
+        recs.append({"type": "ai-title", "sessionId": sid, "aiTitle": title})
+        (AX / f"{sid}.jsonl").write_text("\n".join(json.dumps(r) for r in recs), encoding="utf-8")
+    old = time.time() - 3600
+    for f in AX.glob("*.jsonl"):
+        os.utime(f, (old, old))
+    os.environ["SESSIONTREE_QODER_PROJECTS"] = str(AX)
+    FAKE_A = Path("/tmp/sessiontree-test-bin/fakeask")
+    FAKE_A.write_text('#!/bin/sh\n'
+                      'echo "$PWD" > /tmp/sessiontree-ask-cwd.txt\n'
+                      'echo "$@" > /tmp/sessiontree-ask-args.txt\n'
+                      'echo "FAKE-ANSWER-内容"\n')
+    FAKE_A.chmod(0o755)
+    old_bin = PQ.QODER_BIN
+    PQ.QODER_BIN = str(FAKE_A)
+    try:
+        state = State()
+        app = SessionTreeApp(project_dir=AX, state=state)
+        async with app.run_test(size=(120, 40)) as pilot:
+            tree = app.query_one("#tree", Tree)
+            node = find(tree.root, "分析分支")
+            tree.move_cursor(node)
+            await pilot.pause()
+            await pilot.press("a")
+            await pilot.pause()
+            panel = app.query_one("#agent-panel", AgentPanel)
+            assert panel.is_open(), "a 应打开分析面板"
+            # layout: the tree keeps its full width (art/petals unchanged); the
+            # panel is only the input box at the bottom-right; the tree itself
+            # paints the window (veil + title + Q/A text) over its right side
+            assert tree.region.width >= 110, f"树应保持全宽: {tree.region}"
+            assert abs(panel.region.x + panel.region.width - (tree.region.x + tree.region.width)) <= 2, \
+                f"输入框应贴右下: panel={panel.region} tree={tree.region}"
+            assert panel.region.y + panel.region.height == tree.region.y + tree.region.height, \
+                "输入框应在树底部"
+            assert tree.agent_panel is panel, "树应持有面板引用(树内绘制)"
+            assert "分析分支" in tree.render_line(0).text, "树应绘制面板标题行"
+            assert panel.target == [AX / "bb-1.jsonl"], f"面板应绑定选中会话文件: {panel.target}"
+            for ch in "这枝做了什么":
+                await pilot.press(ch)
+            await pilot.press("enter")
+            await pilot.pause(0.4)
+            args = Path("/tmp/sessiontree-ask-args.txt").read_text()
+            assert str(AX / "bb-1.jsonl") in args, "prompt 应含会话文件路径"
+            assert "这枝做了什么" in args, "prompt 应含问题"
+            tree_text = "\n".join(tree.render_line(y).text for y in range(8))
+            assert "FAKE-ANSWER-内容" in tree_text, "回答应渲染在树绘制的面板里"
+            cwd = Path("/tmp/sessiontree-ask-cwd.txt").read_text().strip()
+            assert "sessiontree-agent" in cwd, f"问答应运行在 scratch 工作区: {cwd}"
+            # multi-turn: history stitched into the next prompt
+            for ch in "为什么":
+                await pilot.press(ch)
+            await pilot.press("enter")
+            await pilot.pause(0.4)
+            args2 = Path("/tmp/sessiontree-ask-args.txt").read_text()
+            assert "FAKE-ANSWER-内容" in args2 and "这枝做了什么" in args2, "第二轮 prompt 应含历史问答"
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not panel.is_open(), "Esc 应关闭面板"
+            assert tree.region.width >= 110, "关闭后树仍应全宽"
+            # reopen, answer, save as draft
+            tree.move_cursor(node)
+            await pilot.press("a")
+            await pilot.pause()
+            for ch in "总结":
+                await pilot.press(ch)
+            await pilot.press("enter")
+            await pilot.pause(0.4)
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            assert isinstance(app.screen, SaveTargetScreen), "Ctrl+S 应打开保存弹窗"
+            app.screen.query_one("#save-list").index = 0
+            await pilot.press("enter")
+            await pilot.pause()
+            drafts = sorted((data_dir() / "drafts").glob("*.md"))
+            assert drafts and "FAKE-ANSWER-内容" in drafts[-1].read_text(encoding="utf-8"), "草稿应保存"
+            # append to a picked file via the browser
+            target = AX / "DECISIONS.md"
+            target.write_text("# 决议\n", encoding="utf-8")
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            app.screen.query_one("#save-list").index = 1  # browse
+            await pilot.press("enter")
+            await pilot.pause()
+            assert isinstance(app.screen, FilePickerScreen), "应打开文件选择器"
+            app.screen.dismiss(target)
+            await pilot.pause(0.3)
+            content = target.read_text(encoding="utf-8")
+            assert "FAKE-ANSWER-内容" in content and "待确认" in content, "应追加草稿块(带标注)"
+            assert str(target) in state.agent_targets(str(AX)), "目标文件应被记忆"
+            # recent target shows up next time
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            names = [it.name for it in app.screen.query_one("#save-list").children if it.name]
+            assert str(target) in names, f"最近目标应出现在保存弹窗: {names}"
+            await pilot.press("escape")
+            await pilot.pause()
+    finally:
+        PQ.QODER_BIN = old_bin
+    print("ANALYZE TESTS PASSED")
+
+
 def tr_probe(scr) -> bool:
     from sessiontree.i18n import tr as _tr
     return scr.title_text == _tr("fork.name.title")
@@ -2139,3 +2258,4 @@ if __name__ == "__main__":
     asyncio.run(run_ux27())
     asyncio.run(run_search())
     asyncio.run(run_codex())
+    asyncio.run(run_analyze())

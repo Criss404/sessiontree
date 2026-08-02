@@ -111,3 +111,14 @@ class PetalField:
         for p in sorted(petals, key=lambda p: p.x):
             strip = paint_blank_cell(strip, strip, p.x, p.width, p.char, style)
         return strip
+
+    def overlay_window(self, strip: Strip, y: int, base_style: Style, x0: int, x1: int) -> Strip:
+        """Petals whose x falls in [x0, x1), drawn into strip columns [0, x1-x0)."""
+        petals = self.row_petals(y)
+        if not petals:
+            return strip
+        style = base_style + self.style
+        for p in sorted(petals, key=lambda p: p.x):
+            if x0 <= p.x < x1:
+                strip = paint_blank_cell(strip, strip, p.x - x0, p.width, p.char, style)
+        return strip

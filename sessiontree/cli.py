@@ -42,10 +42,12 @@ def print_tree(adapter: HarnessAdapter, project_dir: Path, state: State, show_ar
 def choose_start(adapters: list[HarnessAdapter], args_project: str | None) -> tuple[HarnessAdapter, Path | None]:
     """Pick the (adapter, project) to open: the current directory's project on
     whichever harness was most recently active."""
+    from .adapters.base import is_scratch_project
+
     best: tuple[float, HarnessAdapter, Path] | None = None
     for adapter in adapters:
         pd = adapter.resolve_project(None)
-        if pd is None:
+        if pd is None or is_scratch_project(pd):
             continue
         last = max((s.last_active for s in adapter.scan_project(pd)), default=0.0)
         if best is None or last > best[0]:

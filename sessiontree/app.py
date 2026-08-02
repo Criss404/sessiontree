@@ -5,6 +5,8 @@ import re
 import threading
 from pathlib import Path
 
+from rich.color import Color, ColorTriplet
+from rich.style import Style
 from rich.text import Text
 from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
@@ -17,7 +19,9 @@ from textual.widgets.tree import TreeNode
 from .adapters import base as adapter_base
 from .adapters import get_adapter
 from .adapters.base import SessionMeta, UserTurn, format_age
+from .agent_panel import AgentPanel, _frost_window, _paint_text
 from .art import ArtField, load_art_image
+from .save_target import FilePickerScreen, SaveTargetScreen, append_block
 from .config import SKIN_ORDER, load_config, skin_theme, tcss_path
 from .effects import PetalField
 from .i18n import LANGS, get_lang, lang_name, tr
@@ -31,6 +35,8 @@ class PetalTree(Tree):
     petal_field: PetalField | None = None
     art_field: ArtField | None = None
     art_ref_height: int | None = None  # clip mode: keep the pre-shrink grid, let the pane cover the rest
+    agent_panel = None  # AgentPanel | None: tree-drawn agent window (§34)
+    agent_mask_x0: int | None = None  # left edge of the panel window in tree cells
 
     async def _on_click(self, event) -> None:
         # Textual dispatches _on_click for every MRO class: prevent_default()
@@ -48,7 +54,8 @@ class PetalTree(Tree):
                     self.cursor_line = meta["line"]
 
     def render_line(self, y: int):
-        # layer contract: base tree -> art -> petals; text is always on top
+        # layer contract: base tree -> art -> petals -> agent panel window;
+        # text is always on top
         strip = super().render_line(y)
         if self.art_field is not None:
             height = max(self.art_ref_height or 0, self.size.height)
@@ -56,6 +63,21 @@ class PetalTree(Tree):
             strip = self.art_field.overlay(strip, y, self.rich_style)
         if self.petal_field is not None:
             strip = self.petal_field.overlay(strip, y, self.rich_style)
+
+
+        panel = self.agent_panel
+        if panel is not None and panel.is_open() and self.agent_mask_x0 is not None:
+            x0 = self.agent_mask_x0
+            x1 = self.size.width
+            if x0 < x1:
+                if not self.app.ansi_color:
+                    # frosted veil in truecolor; ANSI/transparent terminals
+                    # collapse darkening to black, so leave the art untouched
+                    strip = _frost_window(strip, x0, x1)
+                strip = _paint_text(strip, x0, "│", Style(color=Color.from_triplet(ColorTriplet(122, 132, 162))))
+                for ly, text, style in panel.body_lines(x1 - x0 - 2):
+                    if ly == y:
+                        strip = _paint_text(strip, x0 + 1, text, style)
         return strip
 
 
@@ -553,6 +575,10 @@ def _parse_template(fmt: str) -> list[tuple[str, str | None]]:
 class SessionTreeAppBase(App):
     TITLE = "sessiontree"
     CSS = """
+    #tree-area { height: 1fr; }
+    #tree-area > #tree { width: 1fr; height: 100%; }
+    #agent-panel { display: none; position: absolute; width: 45%; height: 3; background: transparent; }
+    #agent-input { width: 100%; }
     #preview { height: 9; border-top: solid $accent; padding: 0 1; overflow-y: auto; }
     #dialog { display: none; border-top: solid $accent; padding: 0 1; }
     #dialog ListItem { padding: 0 1; margin-bottom: 1; }
@@ -611,7 +637,9 @@ class SessionTreeAppBase(App):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        yield PetalTree("sessions", id="tree")
+        with Vertical(id="tree-area"):
+            yield PetalTree("sessions", id="tree")
+            yield AgentPanel(id="agent-panel")
         yield Static("", id="preview")
         yield DialogPane(id="dialog")
         yield Static("", id="status")
@@ -631,6 +659,10 @@ class SessionTreeAppBase(App):
         self._warm_search()
         if self.open_settings_on_mount:
             self.call_after_refresh(self.action_open_settings)
+
+    def on_resize(self, event) -> None:
+        if self._agent_panel_open():
+            self._apply_agent_width()
 
     def _warm_search(self) -> None:
         if self._search_index.built:
@@ -749,7 +781,7 @@ class SessionTreeAppBase(App):
         tree.focus()
         self.refresh_bindings()
 
-    TREE_ONLY_ACTIONS = {"rename", "archive", "unarchive", "toggle_archived", "pick_project", "fork_session", "open_settings", "open_search"}
+    TREE_ONLY_ACTIONS = {"rename", "archive", "unarchive", "toggle_archived", "pick_project", "fork_session", "open_settings", "open_search", "toggle_agent_panel"}
 
     def check_action(self, action: str, parameters) -> bool | None:
         if len(self.screen_stack) > 1:
@@ -758,6 +790,10 @@ class SessionTreeAppBase(App):
             if isinstance(self.screen, SearchScreen):
                 return action in ("focus_next", "focus_previous", "app.focus_next", "app.focus_previous")
             return action == "toggle_dialog"  # ProjectScreen's Tab cycling rides this
+        if self._agent_panel_open() and action == "toggle_dialog":
+            # with the agent panel open, Tab cycles panel focus instead of
+            # toggling the turn browser (falls through to focus_next)
+            return False
         # context-aware footer: hide tree-only keys while the dialog pane is open
         if action in self.TREE_ONLY_ACTIONS and self._dialog_open():
             return False
@@ -979,6 +1015,125 @@ class SessionTreeAppBase(App):
         node = self.query_one("#tree", Tree).cursor_node
         return node.data if node and node.data else None
 
+    # ---------- agent panel (v2.10) ----------
+
+    def _agent_files(self, meta: SessionMeta) -> list[Path]:
+        """Session files for the agent to read; [] for non-file-backed stores."""
+        node = self.query_one("#tree", Tree).cursor_node
+        metas = [meta]
+        if node is not None:
+            metas += self._descendants(node)
+        files: list[Path] = []
+        seen: set[str] = set()
+        for m in metas:
+            p = getattr(m, "path", None)
+            if p is None or not Path(p).is_file():
+                return []  # SQLite-backed harness (opencode/mimo/hermes): no file to read
+            if str(p) not in seen:
+                seen.add(str(p))
+                files.append(Path(p))
+        return files
+
+    def _descendants(self, node) -> list[SessionMeta]:
+        out: list[SessionMeta] = []
+        for c in node.children:
+            if isinstance(c.data, SessionMeta):
+                out.append(c.data)
+            out += self._descendants(c)
+        return out
+
+    def _agent_panel_open(self) -> bool:
+        try:
+            return self.query_one("#agent-panel", AgentPanel).is_open()
+        except NoMatches:
+            return False
+
+    def _apply_agent_width(self) -> None:
+        panel = self.query_one("#agent-panel", AgentPanel)
+        tree = self.query_one("#tree", PetalTree)
+        ratio = float(self.config.ui("agent_width"))
+        w = max(1, int(tree.size.width * ratio))
+        x0 = max(0, tree.size.width - w)
+        panel.styles.width = w
+        panel.styles.offset = (x0, max(0, tree.size.height - 3))
+        tree.agent_mask_x0 = x0
+
+    def action_toggle_agent_panel(self) -> None:
+        panel = self.query_one("#agent-panel", AgentPanel)
+        tree = self.query_one("#tree", PetalTree)
+        if panel.is_open():
+            panel.close_panel()
+            tree.agent_panel = None
+            tree.agent_mask_x0 = None
+            tree.refresh()
+            tree.focus()
+            return
+        meta = self._selected()
+        if meta is None:
+            self.notify(tr("agent.no_selection"), markup=False)
+            return
+        files = self._agent_files(meta)
+        if not files:
+            self.notify(tr("agent.no_files"), markup=False)
+            return
+        title = f"{label_for(meta, self.state)} [{self.adapter.display_name}]"
+        self._apply_agent_width()
+        panel.open_for(files, title)
+        tree.agent_panel = panel
+        tree.refresh()
+
+    def action_save_agent(self) -> None:
+        panel = self.query_one("#agent-panel", AgentPanel)
+        if not panel.is_open():
+            return
+        answer = panel.last_answer()
+        if not answer:
+            self.notify(tr("agent.nothing_to_save"), markup=False)
+            return
+        self._agent_answer = answer
+        self._agent_label = panel.label
+        project_key = str(self.project_dir) if self.project_dir is not None else ""
+        self.push_screen(SaveTargetScreen(project_key), self._on_save_target)
+
+    def _on_save_target(self, choice: str | Path | None) -> None:
+        if choice is None:
+            return
+        if choice == "draft":
+            self._save_agent_draft()
+        elif choice == "browse":
+            root = self.project_dir or Path.cwd()
+            self.push_screen(FilePickerScreen(root), self._on_pick_target)
+        else:
+            self._append_agent_answer(Path(choice))
+
+    def _on_pick_target(self, path: Path | None) -> None:
+        if path is not None:
+            self._append_agent_answer(path)
+
+    def _save_agent_draft(self) -> None:
+        from .state import data_dir
+
+        d = Path(str(self.config.agent("drafts_dir")) or data_dir() / "drafts")
+        d.mkdir(parents=True, exist_ok=True)
+        slug = re.sub(r"[^\w\-]+", "-", self._agent_label or "agent", flags=re.UNICODE)[:40]
+        from datetime import datetime
+
+        path = d / f"{datetime.now():%Y%m%d-%H%M%S}-{slug}.md"
+        path.write_text(self._agent_answer, encoding="utf-8")
+        self.notify(tr("agent.saved", path=path), markup=False)
+
+    def _append_agent_answer(self, path: Path) -> None:
+        try:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(append_block(self._agent_label or "", self.adapter.display_name,
+                                      self._agent_answer))
+        except OSError as exc:
+            self.notify(f"{path}: {exc}", severity="error", timeout=8, markup=False)
+            return
+        if self.project_dir is not None:
+            self.state.add_agent_target(str(self.project_dir), str(path))
+        self.notify(tr("agent.appended", path=path), markup=False)
+
     # ---------- preview ----------
 
     def on_tree_node_highlighted(self, event: Tree.NodeHighlighted) -> None:
@@ -1178,6 +1333,9 @@ class SessionTreeAppBase(App):
         filt.focus()
 
     def action_clear_filter(self) -> None:
+        if self._agent_panel_open():
+            self.action_toggle_agent_panel()  # Esc closes the panel first
+            return
         if self._dialog_focused():
             if self._dialog_query:
                 self._apply_dialog_search("")
@@ -1210,7 +1368,9 @@ class SessionTreeAppBase(App):
     def action_pick_project(self) -> None:
         if self._dialog_focused():
             return
-        groups = [(a, a.list_projects()) for a in self._adapters]
+        # agent-panel scratch projects stay hidden from the picker (§34.1 Q4)
+        groups = [(a, [p for p in a.list_projects() if not adapter_base.is_scratch_project(p)])
+                  for a in self._adapters]
         groups = [(a, ps) for a, ps in groups if ps]
         if not groups:
             return
@@ -1272,6 +1432,8 @@ class SessionTreeAppBase(App):
         self.reload()
         self._setup_effects()
         self._setup_art()
+        if self._agent_panel_open():
+            self._apply_agent_width()
         if self.config.error:
             self.notify(self.config.error, severity="warning", timeout=8, markup=False)
         else:
@@ -1324,6 +1486,8 @@ def build_app_class() -> type[SessionTreeAppBase]:
             Binding("p", "pick_project", tr("key.project")),
             Binding("s", "open_settings", tr("key.settings")),
             Binding("g", "open_search", tr("key.search"), show=False),
+            Binding("a", "toggle_agent_panel", tr("key.agent"), show=False),
+            Binding("ctrl+s", "save_agent", tr("key.save"), show=False),
             Binding("question_mark", "help", tr("key.help")),
             Binding("escape", "clear_filter", "", show=False),
             Binding("right", "expand_node", "", show=False),
