@@ -556,13 +556,15 @@ class SessionTreeAppBase(App):
     #preview { height: 9; border-top: solid $accent; padding: 0 1; overflow-y: auto; }
     #dialog { display: none; border-top: solid $accent; padding: 0 1; }
     #dialog ListItem { padding: 0 1; margin-bottom: 1; }
-    #filter { dock: bottom; display: none; }
+    #filter { dock: bottom; display: none; margin-bottom: 1; }
+    #status { height: 1; padding: 0 1; background: $surface; color: $text-muted; border-top: solid $accent; }
+    * { scrollbar-color: $accent; scrollbar-background: $surface; scrollbar-color-hover: $accent; scrollbar-color-active: $accent; }
     #confirm-box, #rename-box, #project-box, #settings-box, #help-box, #search-box {
-        width: 70%; max-height: 80%; border: thick $accent; background: $surface; padding: 1 2;
+        width: 70%; max-height: 80%; border: round $accent; background: $surface; padding: 1 2;
     }
     #help-box { width: auto; min-width: 60; }
     #proj-head { margin-bottom: 1; }
-    #search-box { height: 90%; max-height: 90%; }
+    #search-box { height: 88%; max-height: 88%; }
     #search-input { margin-bottom: 1; }
     #search-status { margin-bottom: 0; height: 1; }
     #search-results { height: 1fr; border: blank; }
@@ -612,6 +614,7 @@ class SessionTreeAppBase(App):
         yield PetalTree("sessions", id="tree")
         yield Static("", id="preview")
         yield DialogPane(id="dialog")
+        yield Static("", id="status")
         yield Input(placeholder=tr("filter.placeholder"), id="filter")
         yield Footer()
 
@@ -891,6 +894,7 @@ class SessionTreeAppBase(App):
         tree.auto_expand = False
         if self.project_dir is None:
             self.sub_title = tr("no_project", name=self.adapter.display_name)
+            self._update_status()
             return
         self._sessions = self.adapter.scan_project(self.project_dir)
         name = self.adapter.project_display_name(self.project_dir, self._sessions)
@@ -913,6 +917,26 @@ class SessionTreeAppBase(App):
             self.call_after_refresh(lambda: tree.move_cursor(target))
         if not self._dialog_open():
             tree.focus()
+        self._update_status()
+
+    def _update_status(self) -> None:
+        """Bottom status line: harness · project · session counts · filter state."""
+        status = self.query_one("#status", Static)
+        if self.project_dir is None:
+            status.update("")
+            return
+        archived = sum(1 for s in self._sessions if self.state.archived(s.session_id))
+        parts = [
+            f"{self.adapter.display_name} · {self.adapter.project_display_name(self.project_dir, self._sessions)}",
+            tr("status.sessions", n=len(self._sessions)),
+        ]
+        if archived:
+            parts.append(tr("status.archived", n=archived))
+        if self.filter_text:
+            parts.append(tr("status.filter", f=self.filter_text))
+        if self.show_archived:
+            parts.append(tr("status.archived_view"))
+        status.update(" · ".join(parts))
 
     def _node_label(self, meta: SessionMeta) -> Text:
         cfg = self.config

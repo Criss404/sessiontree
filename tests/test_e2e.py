@@ -1686,6 +1686,30 @@ async def run_ux27() -> None:
         assert app.screen.query_one("#proj-head").styles.margin.bottom == 1, "harness 行与列表应有间距"
         await pilot.press("escape")
         await pilot.pause()
+        # 4b) status line mirrors context (REQUIREMENTS §33)
+        from sessiontree.i18n import tr as _tr
+        from textual.widgets import Static as _Static
+        st = app.query_one("#status", _Static)
+        stext = str(st.render())
+        assert "Qoder" in stext and _tr("status.sessions", n=3) in stext, f"状态行应含 harness 与计数: {stext!r}"
+        await pilot.press("slash")
+        await pilot.pause()
+        for ch in "主线":
+            await pilot.press(ch)
+        await pilot.press("enter")
+        await pilot.pause()
+        stext = str(app.query_one("#status", _Static).render())
+        assert _tr("status.filter", f="主线") in stext, f"状态行应显示过滤词: {stext!r}"
+        await pilot.press("escape")
+        await pilot.pause()
+        # 4c) filter box renders fully above the footer (no overlap)
+        from textual.widgets import Footer as _Footer
+        await pilot.press("slash")
+        await pilot.pause()
+        assert app.query_one("#filter").region.bottom <= app.query_one(_Footer).region.y, \
+            "过滤框不得被 footer 遮挡"
+        await pilot.press("escape")
+        await pilot.pause()
 
     # 5) fork soft-naming happens BEFORE the spawn; empty/Esc still forks, unnamed
     forkmaker = Path("/tmp/sessiontree-test-bin/forkmaker")

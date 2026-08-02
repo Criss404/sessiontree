@@ -8,6 +8,8 @@ All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contr
 - **Canonical harness order** — the registry, the `p` picker, CLI choices, the config template, and every doc now list harnesses in market-share-first order (Claude Code, Codex, OpenCode, pi, Qoder first five) instead of Qoder-first.
 - **Faster project picker** — opening `p` no longer freezes while projects are scanned: the scans now run in a background thread, with counts appearing as they're ready (previously the first visit to a large harness page blocked the UI for over a second).
 - **`s` and `/` always visible** — the settings and filter keys join the footer (Tab / f / r / / / p / s / ? / q); the rest stay in the `?` help dialog.
+- **Status line** — a context line under the tree (harness · project · session count · archived count · active filter), refreshing on every reload, archive, or filter change.
+- **Rounded dialog borders & themed scrollbars** — modals now use rounded borders (╭╮╰╯), and scrollbars follow the active skin's accent color instead of the framework default.
 
 ## [2.8.1] — 2026-08-01
 
