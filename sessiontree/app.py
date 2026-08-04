@@ -5,8 +5,6 @@ import re
 import threading
 from pathlib import Path
 
-from rich.color import Color, ColorTriplet
-from rich.style import Style
 from rich.text import Text
 from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
@@ -19,13 +17,12 @@ from textual.widgets.tree import TreeNode
 from .adapters import base as adapter_base
 from .adapters import get_adapter
 from .adapters.base import SessionMeta, UserTurn, format_age
-from .agent_panel import BUTTON_ROWS, AgentPanel, SummarySegment, _frost_window, _paint_text
 from .art import ArtField, load_art_image
-from .save_target import FilePickerScreen, SaveTargetScreen, append_block
 from .config import SKIN_ORDER, load_config, skin_theme, tcss_path
 from .effects import PetalField
 from .i18n import LANGS, get_lang, lang_name, tr
 from . import rename as rename_mod
+from . import summary
 from .search import PromptIndex, SearchHit, _snippet
 from .state import State
 from .tree import build_forest, filter_forest, label_for, visible_forest
@@ -35,8 +32,6 @@ class PetalTree(Tree):
     petal_field: PetalField | None = None
     art_field: ArtField | None = None
     art_ref_height: int | None = None  # clip mode: keep the pre-shrink grid, let the pane cover the rest
-    agent_panel = None  # AgentPanel | None: tree-drawn agent window (§34)
-    agent_mask_x0: int | None = None  # left edge of the panel window in tree cells
 
     async def _on_click(self, event) -> None:
         # Textual dispatches _on_click for every MRO class: prevent_default()
@@ -54,8 +49,7 @@ class PetalTree(Tree):
                     self.cursor_line = meta["line"]
 
     def render_line(self, y: int):
-        # layer contract: base tree -> art -> petals -> agent panel window;
-        # text is always on top
+        # layer contract: base tree -> art -> petals; text is always on top
         strip = super().render_line(y)
         if self.art_field is not None:
             height = max(self.art_ref_height or 0, self.size.height)
@@ -63,22 +57,6 @@ class PetalTree(Tree):
             strip = self.art_field.overlay(strip, y, self.rich_style)
         if self.petal_field is not None:
             strip = self.petal_field.overlay(strip, y, self.rich_style)
-
-
-        panel = self.agent_panel
-        if panel is not None and panel.is_open() and self.agent_mask_x0 is not None:
-            x0 = self.agent_mask_x0
-            x1 = self.size.width
-            if x0 < x1:
-                if not self.app.ansi_color:
-                    # frosted veil in truecolor; ANSI/transparent terminals
-                    # collapse darkening to black, so leave the art untouched
-                    strip = _frost_window(strip, x0, x1)
-                strip = _paint_text(strip, x0, "│", Style(color=Color.from_triplet(ColorTriplet(122, 132, 162))))
-                if y < max(0, self.size.height - BUTTON_ROWS):
-                    for ly, text, style in panel.body_lines():
-                        if ly == y:
-                            strip = _paint_text(strip, x0 + 1, text, style)
         return strip
 
 
@@ -578,11 +556,6 @@ class SessionTreeAppBase(App):
     CSS = """
     #tree-area { height: 1fr; }
     #tree-area > #tree { width: 1fr; height: 100%; }
-    #agent-panel { display: none; position: absolute; width: 45%; height: 4; background: transparent; }
-    #agent-bar { height: 4; }
-    #agent-target { height: 1; padding: 0 1; color: $text-muted; }
-    #agent-buttons { height: 3; align: center middle; }
-    #agent-gen, #agent-append { height: 3; min-width: 12; margin: 0 1; padding: 0 2; }
     #preview { height: 9; border-top: solid $accent; padding: 0 1; overflow-y: auto; }
     #dialog { display: none; border-top: solid $accent; padding: 0 1; }
     #dialog ListItem { padding: 0 1; margin-bottom: 1; }
@@ -638,12 +611,15 @@ class SessionTreeAppBase(App):
         self._dialog_turns: list[UserTurn] = []
         self._dialog_query = ""
         self._filter_dialog_mode = False
+        self._summary_timer = None
+        self._summary_for: str | None = None
+        self._summary_proc = None
+        self._summary_failed: set[str] = set()
 
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="tree-area"):
             yield PetalTree("sessions", id="tree")
-            yield AgentPanel(id="agent-panel")
         yield Static("", id="preview")
         yield DialogPane(id="dialog")
         yield Static("", id="status")
@@ -664,9 +640,6 @@ class SessionTreeAppBase(App):
         if self.open_settings_on_mount:
             self.call_after_refresh(self.action_open_settings)
 
-    def on_resize(self, event) -> None:
-        if self._agent_panel_open():
-            self._apply_agent_width()
 
     def _warm_search(self) -> None:
         if self._search_index.built:
@@ -785,7 +758,7 @@ class SessionTreeAppBase(App):
         tree.focus()
         self.refresh_bindings()
 
-    TREE_ONLY_ACTIONS = {"rename", "archive", "unarchive", "toggle_archived", "pick_project", "fork_session", "open_settings", "open_search", "toggle_agent_panel"}
+    TREE_ONLY_ACTIONS = {"rename", "archive", "unarchive", "toggle_archived", "pick_project", "fork_session", "open_settings", "open_search"}
 
     def check_action(self, action: str, parameters) -> bool | None:
         if len(self.screen_stack) > 1:
@@ -794,10 +767,6 @@ class SessionTreeAppBase(App):
             if isinstance(self.screen, SearchScreen):
                 return action in ("focus_next", "focus_previous", "app.focus_next", "app.focus_previous")
             return action == "toggle_dialog"  # ProjectScreen's Tab cycling rides this
-        if self._agent_panel_open() and action == "toggle_dialog":
-            # with the agent panel open, Tab cycles panel focus instead of
-            # toggling the turn browser (falls through to focus_next)
-            return False
         # context-aware footer: hide tree-only keys while the dialog pane is open
         if action in self.TREE_ONLY_ACTIONS and self._dialog_open():
             return False
@@ -956,11 +925,10 @@ class SessionTreeAppBase(App):
             target = self._node_index[prev_id]
             self.call_after_refresh(lambda: tree.move_cursor(target))
         elif tree.root.children:
-            # §34.4 根因1: a fresh load leaves Tree._cursor_node None, so the
-            # agent panel's _selected() would refuse to open on first `a`.
-            # Only fill the gap if nothing moved the cursor meanwhile (a
-            # deferred unconditional move would clobber an immediate user/test
-            # cursor placement after mount).
+            # a fresh load leaves Tree._cursor_node None, so _selected() would
+            # return None on first use. Only fill the gap if nothing moved the
+            # cursor meanwhile (a deferred move would clobber an immediate
+            # user/test cursor placement after mount).
             self.call_after_refresh(
                 lambda: tree.move_cursor(tree.root.children[0]) if tree.cursor_node is None else None)
         if not self._dialog_open():
@@ -1027,242 +995,51 @@ class SessionTreeAppBase(App):
         node = self.query_one("#tree", Tree).cursor_node
         return node.data if node and node.data else None
 
-    # ---------- agent panel (v3.0 summary view, §34.4) ----------
-
-    def _agent_files(self, meta: SessionMeta) -> list[Path]:
-        """Session files for the agent to read; [] for non-file-backed stores."""
-        node = self.query_one("#tree", Tree).cursor_node
-        metas = [meta]
-        if node is not None:
-            metas += self._descendants(node)
-        files: list[Path] = []
-        seen: set[str] = set()
-        for m in metas:
-            p = getattr(m, "path", None)
-            if p is None or not Path(p).is_file():
-                return []  # SQLite-backed harness (opencode/mimo/hermes): no file to read
-            if str(p) not in seen:
-                seen.add(str(p))
-                files.append(Path(p))
-        return files
-
-    def _descendants(self, node) -> list[SessionMeta]:
-        out: list[SessionMeta] = []
-        for c in node.children:
-            if isinstance(c.data, SessionMeta):
-                out.append(c.data)
-            out += self._descendants(c)
-        return out
-
-    def _by_session(self) -> dict[str, SessionMeta]:
-        return {s.session_id: s for s in self._sessions}
-
-    def _agent_segments(self, meta: SessionMeta) -> list[SummarySegment]:
-        """Ancestor chain (root first) + the selected branch's own node, each
-        covering its own files only (fork-copy prefix is cut per segment)."""
-        by_id = self._by_session()
-        chain: list[SessionMeta] = []
-        cur = meta
-        seen: set[str] = set()
-        while cur is not None and cur.session_id not in seen:
-            seen.add(cur.session_id)
-            chain.append(cur)
-            pid = cur.forked_from_session or self.state.lineage(cur.session_id)
-            cur = by_id.get(pid) if pid else None
-        chain.reverse()
-        segments: list[SummarySegment] = []
-        selected_id = meta.session_id
-        for m in chain:
-            if m.session_id == selected_id:
-                files = self._agent_files(m)  # branch node covers its subtree
-            else:
-                p = getattr(m, "path", None)
-                files = [Path(p)] if p is not None and Path(p).is_file() else []
-            if not files:
-                continue
-            segments.append(SummarySegment(m.session_id, label_for(m, self.state), files))
-        return segments
-
-    def _agent_panel_open(self) -> bool:
-        try:
-            return self.query_one("#agent-panel", AgentPanel).is_open()
-        except NoMatches:
-            return False
-
-    def _apply_agent_width(self) -> None:
-        panel = self.query_one("#agent-panel", AgentPanel)
-        tree = self.query_one("#tree", PetalTree)
-        ratio = float(self.config.ui("agent_width"))
-        w = max(1, int(tree.size.width * ratio))
-        x0 = max(0, tree.size.width - w)
-        panel.styles.width = w
-        panel.styles.offset = (x0, max(0, tree.size.height - BUTTON_ROWS))
-        tree.agent_mask_x0 = x0
-
-    def action_toggle_agent_panel(self) -> None:
-        panel = self.query_one("#agent-panel", AgentPanel)
-        tree = self.query_one("#tree", PetalTree)
-        if panel.is_open():
-            panel.cancel()
-            panel.close_panel()
-            tree.agent_panel = None
-            tree.agent_mask_x0 = None
-            tree.can_focus = True
-            tree.refresh()
-            tree.focus()
-            return
-        meta = self._selected()
-        if meta is None:
-            self.notify(tr("agent.no_selection"), markup=False)
-            return
-        segments = self._agent_segments(meta)
-        if not segments:
-            self.notify(tr("agent.no_files"), markup=False)
-            return
-        self._apply_agent_width()
-        template = str(self.config.agent("prompt_template")) or tr("agent.template")
-        panel.open_for(segments, self.adapter, self._by_session(), template)
-        panel.set_target_line(self._target_display())
-        tree.agent_panel = panel
-        tree.can_focus = False
-        tree.refresh()
-
-    def action_generate_summary(self) -> None:
-        panel = self.query_one("#agent-panel", AgentPanel)
-        if panel.is_open():
-            panel.generate()
-
-    def _append_target(self) -> Path | None:
-        """The always-displayed append target, read-only detection (never
-        creates anything): the most recent pick, else an existing
-        docs/DECISIONS.md or root DECISIONS.md (branch-charter convention)."""
-        if self.project_dir is None:
-            return None
-        key = str(self.project_dir)
-        for t in self.state.agent_targets(key):
-            cand = Path(t)
-            if cand.is_file():
-                return cand
-        for cand in (self.project_dir / "docs" / "DECISIONS.md", self.project_dir / "DECISIONS.md"):
-            if cand.is_file():
-                return cand
-        return None
-
-    def _target_display(self) -> str:
-        target = self._append_target()
-        if target is not None:
-            return tr("summary.target", path=target)
-        return tr("summary.target_none")
-
-    def action_append_summary(self) -> None:
-        panel = self.query_one("#agent-panel", AgentPanel)
-        if not panel.is_open() or not panel.has_complete():
-            return
-        self._agent_view_text = panel.full_text()
-        target = self._append_target()
-        if target is not None:
-            self._on_append_target(target)  # one keypress: straight to the shown target
-            return
-        # no target detected: let the user pick an existing file (no creation)
-        project_key = str(self.project_dir) if self.project_dir is not None else ""
-        self.push_screen(SaveTargetScreen(project_key), self._on_append_pick)
-
-    def _on_append_pick(self, choice: str | None) -> None:
-        if choice is None:
-            return
-        if choice == "browse":
-            self.push_screen(FilePickerScreen(self._browse_root()), self._on_append_target)
-            return
-        self._on_append_target(Path(choice))
-
-    def action_change_target(self) -> None:
-        """t in the panel: pick a different append target (no append)."""
-        project_key = str(self.project_dir) if self.project_dir is not None else ""
-        self.push_screen(SaveTargetScreen(project_key), self._on_change_target)
-
-    def _on_change_target(self, choice: str | None) -> None:
-        if choice is None:
-            return
-        if choice == "browse":
-            self.push_screen(FilePickerScreen(self._browse_root()), self._on_pick_target)
-            return
-        self._remember_target(Path(choice))
-
-    def _on_pick_target(self, path: Path | None) -> None:
-        if path is not None:
-            self._remember_target(path)
-
-    def _remember_target(self, path: Path) -> None:
-        if self.project_dir is not None:
-            self.state.add_agent_target(str(self.project_dir), str(path))
-        try:
-            self.query_one("#agent-panel", AgentPanel).set_target_line(self._target_display())
-        except NoMatches:
-            pass
-        self.notify(tr("agent.target_set", path=path), markup=False)
-
-    def _browse_root(self) -> Path:
-        """The real project directory on disk (the sessions' recorded cwd),
-        not the harness store path — the store is full of session files, not
-        documents (this is where the 'only json files' confusion came from)."""
-        for m in self._sessions:
-            if m.cwd and Path(m.cwd).is_dir():
-                return Path(m.cwd)
-        return self.project_dir or Path.cwd()
-
-    def _on_append_target(self, path: Path | None) -> None:
-        if path is None:
-            return
-        dup = self._target_has_branch(path)
-        if dup:
-            self.push_screen(ConfirmScreen(tr("agent.append_dup", line=dup)),
-                             lambda ok: self._do_append(path) if ok else None)
-        else:
-            self._do_append(path)
-
-    def _target_has_branch(self, path: Path) -> str | None:
-        """Existing summary-block line for this branch in the target file."""
-        panel = self.query_one("#agent-panel", AgentPanel)
-        label = panel.segments[-1].label if panel.segments else ""
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            return None
-        for line in text.splitlines():
-            s = line.strip()
-            if (s.startswith("- 分支:") or s.startswith("- branch:")) and label and label in s:
-                return s
-        return None
-
-    def _do_append(self, path: Path) -> None:
-        panel = self.query_one("#agent-panel", AgentPanel)
-        label = panel.segments[-1].label if panel.segments else ""
-        try:
-            with open(path, "a", encoding="utf-8") as fh:
-                fh.write(append_block(label, self.adapter.display_name, self._agent_view_text))
-        except OSError as exc:
-            self.notify(f"{path}: {exc}", severity="error", timeout=8, markup=False)
-            return
-        if self.project_dir is not None:
-            self.state.add_agent_target(str(self.project_dir), str(path))
-        try:
-            self.query_one("#agent-panel", AgentPanel).set_target_line(self._target_display())
-        except NoMatches:
-            pass
-        self.notify(tr("agent.appended", path=path), markup=False)
-
     # ---------- preview ----------
 
     def on_tree_node_highlighted(self, event: Tree.NodeHighlighted) -> None:
         meta = event.node.data
-        preview = self.query_one("#preview", Static)
         if not isinstance(meta, SessionMeta):
-            preview.update("")
+            self.query_one("#preview", Static).update("")
             return
+        if self._summary_timer is not None:
+            self._summary_timer.stop()
+            self._summary_timer = None
+        cached = self._cached_summary(meta)
+        if cached is not None:
+            self._render_preview(meta, cached)
+            return
+        # one-line summary missing: show the placeholder and lazily generate
+        # after a short debounce (rapid cursor movement cancels the timer)
+        if self._summary_failed and meta.session_id in self._summary_failed:
+            self._render_preview(meta, None)  # failed state renders its own hint
+        else:
+            self._render_preview(meta, "")
+        self._summary_timer = self.set_timer(0.4, lambda: self._start_summary(meta))
+
+    def _cached_summary(self, meta: SessionMeta) -> str | None:
+        p = getattr(meta, "path", None)
+        if p is None or not Path(p).is_file():
+            return None
+        return summary.load_summary(meta.session_id, [Path(p)])
+
+    def _render_preview(self, meta: SessionMeta, one_line: str | None) -> None:
+        # one_line: None = no summary info at all; "" = generating
+        preview = self.query_one("#preview", Static)
         n = int(self.config.ui("preview_lines"))
         lines = self.adapter.preview_user_texts(meta, head=n, tail=n)
         text = Text()
         text.append(meta.session_id + "\n", style="dim")
+        failed = meta.session_id in self._summary_failed
+        if one_line is not None:
+            if one_line:
+                text.append("✎ ", style="bold cyan")
+                text.append(summary.display_text(one_line).splitlines()[0][:60], style="bold cyan")
+            elif failed:
+                text.append("✎ " + tr("summary.failed") + "\n", style="dim")
+            else:
+                text.append("✎ " + tr("summary.generating") + "\n", style="dim")
+        text.append("\n")
         if lines:
             for t in lines:
                 text.append("user ", style="bold cyan")
@@ -1270,6 +1047,64 @@ class SessionTreeAppBase(App):
         else:
             text.append(tr("no_user_msgs"), style="dim")
         preview.update(text)
+
+    def _start_summary(self, meta: SessionMeta) -> None:
+        import os as _os
+
+        if _os.environ.get("SESSIONTREE_SUMMARIES", "1") != "1":
+            return  # test/headless injection point: disable lazy generation
+        self._summary_timer = None
+        p = getattr(meta, "path", None)
+        if p is None or not Path(p).is_file():
+            return
+        if self._selected() is None or self._selected().session_id != meta.session_id:
+            return  # the cursor moved away during the debounce
+        if self._summary_for != meta.session_id:
+            # one generation at a time: kill any in-flight call for another node
+            self._cancel_summary_proc()
+        self._summary_for = meta.session_id
+        self._summary_failed.discard(meta.session_id)
+        by_id = {s.session_id: s for s in self._sessions}
+        template = str(self.config.agent("prompt_template")) or tr("agent.template")
+        timeout = int(self.config.agent("timeout"))
+        threading.Thread(target=self._summary_worker,
+                         args=(meta, by_id, template, timeout), daemon=True).start()
+
+    def _summary_worker(self, meta: SessionMeta, by_id: dict, template: str, timeout: int) -> None:
+        from .adapters.base import scratch_dir
+
+        turns = summary.own_turns(self.adapter, meta, by_id)
+        prompt = summary.build_prompt(template, turns)
+        scratch = scratch_dir()
+        rc, out = self.adapter.ask(prompt, scratch, timeout=timeout,
+                                  on_start=lambda proc: setattr(self, "_summary_proc", proc))
+        self.call_from_thread(self._finish_summary, meta, rc, out)
+
+    def _finish_summary(self, meta: SessionMeta, rc: int, out: str) -> None:
+        self._summary_proc = None
+        if rc == 0 and out:
+            p = getattr(meta, "path", None)
+            if p is not None and Path(p).is_file():
+                summary.save_summary(meta.session_id, [Path(p)], out)
+            self._summary_failed.discard(meta.session_id)
+        else:
+            self._summary_failed.add(meta.session_id)
+        if self._selected() is not None and self._selected().session_id == meta.session_id:
+            cached = self._cached_summary(meta)
+            self._render_preview(meta, cached if cached is not None else "")
+        self._summary_for = None
+
+    def _cancel_summary_proc(self) -> None:
+        proc = self._summary_proc
+        self._summary_proc = None
+        if proc is not None and proc.poll() is None:
+            try:
+                import os
+                import signal
+
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except (ProcessLookupError, OSError):
+                pass
 
     # ---------- actions ----------
 
@@ -1450,9 +1285,6 @@ class SessionTreeAppBase(App):
         filt.focus()
 
     def action_clear_filter(self) -> None:
-        if self._agent_panel_open():
-            self.action_toggle_agent_panel()  # Esc closes the panel first
-            return
         if self._dialog_focused():
             if self._dialog_query:
                 self._apply_dialog_search("")
@@ -1549,8 +1381,6 @@ class SessionTreeAppBase(App):
         self.reload()
         self._setup_effects()
         self._setup_art()
-        if self._agent_panel_open():
-            self._apply_agent_width()
         if self.config.error:
             self.notify(self.config.error, severity="warning", timeout=8, markup=False)
         else:
@@ -1603,7 +1433,6 @@ def build_app_class() -> type[SessionTreeAppBase]:
             Binding("p", "pick_project", tr("key.project")),
             Binding("s", "open_settings", tr("key.settings")),
             Binding("g", "open_search", tr("key.search"), show=False),
-            Binding("a", "toggle_agent_panel", tr("key.agent"), show=False),
             Binding("question_mark", "help", tr("key.help")),
             Binding("escape", "clear_filter", "", show=False),
             Binding("right", "expand_node", "", show=False),

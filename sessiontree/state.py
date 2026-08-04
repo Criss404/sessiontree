@@ -78,17 +78,6 @@ class State:
         self._data["lang"] = lang
         self.save()
 
-    def agent_targets(self, project_key: str) -> list[str]:
-        return list(self._data.get("agent_targets", {}).get(project_key, []))
-
-    def add_agent_target(self, project_key: str, path: str) -> None:
-        targets = self._data.setdefault("agent_targets", {}).setdefault(project_key, [])
-        if path in targets:
-            targets.remove(path)
-        targets.insert(0, path)
-        del targets[3:]  # keep the most recent three
-        self.save()
-
     def effects(self) -> str | None:
         return self._data.get("effects")
 

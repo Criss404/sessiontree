@@ -49,7 +49,6 @@ sessiontree --init-config    # 写 config.toml + theme.tcss(绝不覆盖已有�
 | `active_window` | `120` | 活跃会话判定窗口(距上次写入的秒数) |
 | `transparent` | `false` | `true` = ANSI 透明模式,终端背景图透出(需在终端模拟器里设背景图,如 Windows Terminal 的 `backgroundImage`) |
 | `dialog_height` | `0.6` | 对话记录栏高度占屏比例(0.2–0.9) |
-| `agent_width` | `0.45` | agent 面板宽度占屏比例(树占其余) |
 
 ### `[format]`
 
@@ -104,12 +103,12 @@ image = "~/Pictures/miku.png"
 
 ### `[agent]`
 
-agent 总结面板(`a` 键):选中会话/分支的总结由所选 harness 自己的 CLI 基于注入的会话内容生成(非交互模式无需读文件,绕开权限限制);fork 文件里的主线拷贝前缀自动剔除,总结按节点缓存、文件变更后失效。文件型存储的 harness(Qoder、Claude Code、CodeBuddy、pi、Codex)支持面板,SQLite 型存储(OpenCode、Mimocode、Hermes)显示提示而不支持。
+预览区会话一行摘要:移动光标时,所选会话所属 harness 自己的 CLI 基于注入的会话内容生成一句话总结(fork 文件里的主线拷贝前缀自动剔除);结果按会话缓存、文件变更后失效。文件型存储的 harness(Qoder、Claude Code、CodeBuddy、pi、Codex)支持摘要;SQLite 型(OpenCode、Mimocode、Hermes)跳过。设 `SESSIONTREE_SUMMARIES=0` 可禁用懒生成(headless/测试用)。
 
 | 键 | 默认 | 含义 |
 |---|---|---|
-| `prompt_template` | `""` | 面板自定义 prompt;留空 = 内置四要素模板(跟随界面语言) |
-| `timeout` | `120` | 单次总结超时秒数(超时自动取消) |
+| `prompt_template` | `""` | 自定义一句话摘要 prompt;留空 = 内置模板(跟随界面语言) |
+| `timeout` | `120` | 单次摘要超时秒数(超时自动取消) |
 
 ## 皮肤
 
@@ -177,7 +176,6 @@ sessiontree [harness] [options]
 | `p` | 项目选择器(Tab / Shift+Tab 按 harness 翻页) |
 | `s` | 设置菜单(皮肤、语言、特效、立绘) |
 | `g` | 全文搜索当前项目全部会话的提问(输入即搜;Enter 恢复命中会话) |
-| `a` | agent 总结面板:主线链与选中分支各自的独立总结;[生成总结] 逐段补齐缺失,[追加文件] 把整份视图写入所选文件 |
 | `?` | 完整键位参考弹窗 |
 | `Tab` | 打开对话记录浏览器(底部面板) |
 | `Ctrl+R` | 热重载 `config.toml` + `theme.tcss` |

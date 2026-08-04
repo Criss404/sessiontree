@@ -49,7 +49,6 @@ Values accept Textual/rich color names or hex, e.g. `"red"`, `"#ff79c6"`, `"bold
 | `active_window` | `120` | active-session detection window (seconds since last write) |
 | `transparent` | `false` | `true` = ANSI transparent mode, your terminal background image shows through (set the image in the terminal emulator, e.g. Windows Terminal `backgroundImage`) |
 | `dialog_height` | `0.6` | turn browser height as a fraction of the screen (0.2–0.9) |
-| `agent_width` | `0.45` | agent panel width as a fraction of the screen (tree takes the rest) |
 
 ### `[format]`
 
@@ -104,12 +103,12 @@ Adapted harness ids, in canonical (market-share-first) order: `claude`, `codex`,
 
 ### `[agent]`
 
-Agent analysis panel (`a` key): questions are answered by the selected session's own harness CLI in its non-interactive mode; the harnesses that store sessions in files (Qoder, Claude Code, CodeBuddy, pi, Codex) support the panel, SQLite-backed stores (OpenCode, Mimocode, Hermes) show a hint instead.
+One-line session summaries in the preview pane: as you move the cursor, the selected session's own harness CLI summarizes the injected conversation in one sentence (the copied mainline prefix in fork files is cut automatically); results are cached per session and invalidated by file changes. File-backed harnesses (Qoder, Claude Code, CodeBuddy, pi, Codex) support summaries; SQLite-backed stores (OpenCode, Mimocode, Hermes) skip them. Set `SESSIONTREE_SUMMARIES=0` to disable lazy generation (headless/test use).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `prompt_template` | `""` | custom prompt for the panel; empty = the built-in four-part template (follows the UI language) |
-| `timeout` | `120` | seconds before a running question is cancelled |
+| `prompt_template` | `""` | custom one-line summary prompt; empty = the built-in template (follows the UI language) |
+| `timeout` | `120` | seconds before a running summary is cancelled |
 
 ## Skins
 
@@ -177,7 +176,6 @@ sessiontree [harness] [options]
 | `p` | project picker (Tab / Shift+Tab page between harnesses) |
 | `s` | settings menu (skins, language, effects, art) |
 | `g` | full-text search across the current project's sessions (type-as-you-search; Enter resumes a hit) |
-| `a` | agent summary panel: per-node summaries of the mainline chain and the selected branch; `[Generate]` builds missing segments, `[Append]` writes the whole view to a picked file |
 | `?` | full key reference dialog |
 | `Tab` | open the turn browser (bottom pane) |
 | `Ctrl+R` | hot-reload `config.toml` + `theme.tcss` |

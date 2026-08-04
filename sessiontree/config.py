@@ -11,7 +11,7 @@ from .state import data_dir
 DEFAULTS: dict = {
     "icons": {"active": "●", "orphan": "⚡断链", "archived": "📦"},
     "colors": {"active": "red", "orphan": "yellow", "archived": "dim", "meta": "dim"},
-    "ui": {"preview_lines": 3, "label_max": 60, "active_window": 120, "transparent": False, "skin": "default", "dialog_height": 0.6, "agent_width": 0.45},
+    "ui": {"preview_lines": 3, "label_max": 60, "active_window": 120, "transparent": False, "skin": "default", "dialog_height": 0.6},
     "format": {"node": ""},
     "effects": {"enabled": "auto", "fps": 15, "fall_speed": 4, "density": 0.008, "chars": ["·", "✻"], "color": "grey62", "drift": 1.2},
     "art": {"image": "", "max_width": 0.6, "dim": 1.0, "crop": "full", "fps": 10, "anchor": "bottom-right", "margin": 1, "alpha_min": 40, "shrink": "scale"},
