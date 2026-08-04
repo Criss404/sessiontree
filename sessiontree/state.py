@@ -86,7 +86,7 @@ class State:
         if path in targets:
             targets.remove(path)
         targets.insert(0, path)
-        del targets[5:]  # keep the most recent five
+        del targets[3:]  # keep the most recent three
         self.save()
 
     def effects(self) -> str | None:

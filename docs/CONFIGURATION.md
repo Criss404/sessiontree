@@ -110,7 +110,6 @@ Agent analysis panel (`a` key): questions are answered by the selected session's
 |---|---|---|
 | `prompt_template` | `""` | custom prompt for the panel; empty = the built-in four-part template (follows the UI language) |
 | `timeout` | `120` | seconds before a running question is cancelled |
-| `drafts_dir` | `""` | draft save directory; empty = `<data dir>/drafts` |
 
 ## Skins
 
@@ -178,8 +177,7 @@ sessiontree [harness] [options]
 | `p` | project picker (Tab / Shift+Tab page between harnesses) |
 | `s` | settings menu (skins, language, effects, art) |
 | `g` | full-text search across the current project's sessions (type-as-you-search; Enter resumes a hit) |
-| `a` | agent analysis panel: ask the selected session's own harness CLI about the branch (conversational, multi-turn; Esc cancels a running question) |
-| `Ctrl+S` | save the agent panel's last answer: as a draft, or appended (marked "AI draft, needs review") to a file you pick with a built-in browser |
+| `a` | agent summary panel: per-node summaries of the mainline chain and the selected branch; `[Generate]` builds missing segments, `[Append]` writes the whole view to a picked file |
 | `?` | full key reference dialog |
 | `Tab` | open the turn browser (bottom pane) |
 | `Ctrl+R` | hot-reload `config.toml` + `theme.tcss` |

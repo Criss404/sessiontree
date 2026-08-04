@@ -104,13 +104,12 @@ image = "~/Pictures/miku.png"
 
 ### `[agent]`
 
-agent 分析面板(`a` 键):问答由选中会话所属 harness 自己的 CLI 以非交互模式回答;文件型存储的 harness(Qoder、Claude Code、CodeBuddy、pi、Codex)支持面板,SQLite 型存储(OpenCode、Mimocode、Hermes)显示提示而不支持。
+agent 总结面板(`a` 键):选中会话/分支的总结由所选 harness 自己的 CLI 基于注入的会话内容生成(非交互模式无需读文件,绕开权限限制);fork 文件里的主线拷贝前缀自动剔除,总结按节点缓存、文件变更后失效。文件型存储的 harness(Qoder、Claude Code、CodeBuddy、pi、Codex)支持面板,SQLite 型存储(OpenCode、Mimocode、Hermes)显示提示而不支持。
 
 | 键 | 默认 | 含义 |
 |---|---|---|
 | `prompt_template` | `""` | 面板自定义 prompt;留空 = 内置四要素模板(跟随界面语言) |
-| `timeout` | `120` | 单次问答超时秒数(超时自动取消) |
-| `drafts_dir` | `""` | 草稿保存目录;留空 = `<数据目录>/drafts` |
+| `timeout` | `120` | 单次总结超时秒数(超时自动取消) |
 
 ## 皮肤
 
@@ -178,8 +177,7 @@ sessiontree [harness] [options]
 | `p` | 项目选择器(Tab / Shift+Tab 按 harness 翻页) |
 | `s` | 设置菜单(皮肤、语言、特效、立绘) |
 | `g` | 全文搜索当前项目全部会话的提问(输入即搜;Enter 恢复命中会话) |
-| `a` | agent 分析面板:用选中会话所属 harness 自己的 CLI 问答分支情况(对话式多轮;Esc 取消进行中的问答) |
-| `Ctrl+S` | 保存 agent 面板的最近一次回答:存草稿,或追加(带"AI 草稿,待确认"标注)到你用内置浏览器选择的文件 |
+| `a` | agent 总结面板:主线链与选中分支各自的独立总结;[生成总结] 逐段补齐缺失,[追加文件] 把整份视图写入所选文件 |
 | `?` | 完整键位参考弹窗 |
 | `Tab` | 打开对话记录浏览器(底部面板) |
 | `Ctrl+R` | 热重载 `config.toml` + `theme.tcss` |

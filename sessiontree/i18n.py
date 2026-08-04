@@ -17,27 +17,30 @@ _STRINGS: dict[str, dict[str, str]] = {
         "key.help": "帮助",
         "key.search": "全文搜索",
         "key.agent": "分析",
-        "key.save": "保存分析",
-        "agent.save_title": "保存分析结果(最近一次回答)",
-        "agent.save_draft": "存草稿(drafts 目录)",
-        "agent.save_browse": "追加到文件…(浏览选择)",
         "agent.pick_title": "选择目标文件(u 上一级,Enter 选中,Esc 取消)",
         "agent.append_block": "## {ts} 分支总结草稿(agent 生成,待确认)\n- 分支: {label}({harness})",
-        "agent.nothing_to_save": "还没有可保存的回答",
-        "agent.placeholder": "问 agent 这个分支…",
-        "agent.thinking": "(思考中… Esc 取消)",
-        "agent.q_prefix": "Q: ",
-        "agent.a_prefix": "A: ",
-        "agent.files_intro": "会话文件(请阅读):",
-        "agent.history_intro": "对话历史:",
-        "agent.question_prefix": "问题:",
         "agent.no_selection": "先选中一个会话或分支",
         "agent.no_files": "该 harness 的会话存在数据库里,暂不支持分析",
         "agent.timeout": "等待超时,已取消",
         "agent.failed": "(失败 rc={rc})",
-        "agent.template": "你是 sessiontree 的分支分析助手。请阅读下面给出的会话文件,回答用户的问题。总结默认按四要素组织:\n1. 这枝做了什么(主线脉络)\n2. 关键决策与理由\n3. 未完成事项/已知风险\n4. 一句话结论",
-        "agent.saved": "草稿已保存: {path}",
         "agent.appended": "已追加到: {path}",
+        "agent.append_dup": "该文件已有此分支的总结块:\n{line}\n\n仍要追加?",
+        "save_target.title": "追加目标(换一个不追加):",
+        "save_target.browse": "浏览文件…",
+        "agent.template": "你是 sessiontree 的分支分析助手。下面给出一个会话节点的完整对话记录(用户提问与 AI 回复,主线拷贝已剔除)。请用大白话总结这个节点做了什么,像跟同事口头解释一样。要求:\n1. 第一行先写一句话结论,说人话。\n2. 正文用短句,避免术语堆砌;内容少(几条消息)时 2-3 句即可。\n3. 纯文本,禁止任何 markdown 符号(不要用 #、*、-、反引号)。\n4. 只依据给出的内容,不要臆测。",
+        "summary.generate": "生成总结",
+        "summary.append": "追加文件",
+        "summary.generating": "生成中…",
+        "summary.generating_n": "正在总结 {i}/{n}:{label}…",
+        "summary.placeholder": "(未生成,点 [生成总结] 按钮)",
+        "summary.target": "追加到: {path}",
+        "summary.target_none": "追加到: 未设置,点 [追加文件] 选择",
+        "agent.target_set": "追加目标已设为: {path}",
+        "summary.failed": "(总结失败 rc={rc})",
+        "summary.orphan_note": "(父文件缺失,未能剔除主线拷贝,内容可能含主线)",
+        "summary.budget_note": "(内容过长,中间部分已省略)",
+        "summary.segment_intro": "以下是节点 [{label}] 的会话内容(用户提问与 AI 回复,主线拷贝已剔除):",
+        "summary.parent_background": "父分支摘要(仅作背景,不要写入你的总结):",
         "status.sessions": "{n} 会话",
         "status.archived": "{n} 归档",
         "status.filter": "过滤:{f}",
@@ -60,8 +63,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  v        显示/隐藏已归档\n"
             "  s        设置\n"
             "  g        全文搜索\n"
-            "  a        分析分支(agent 面板)\n"
-            "  Ctrl+S   保存分析结果(面板打开时)\n"
+            "  a        分析分支(总结视图,按钮生成/追加)\n"
             "  ← →      收起 · 展开\n"
             "  Ctrl+R   重载配置\n"
             "  Ctrl+P   命令面板(默认关,设置里开)\n"
@@ -72,6 +74,13 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  /        搜索提问(n/N 跳匹配)\n"
             "  Enter    进入会话\n"
             "  Tab/Esc  返回树\n"
+            "\n"
+            "── 总结面板 ────────────────────\n"
+            "  ↑ ↓      滚动总结(PgUp/PgDn 翻页)\n"
+            "  Tab/← →  切换按钮\n"
+            "  Enter    按下焦点按钮\n"
+            "  g · s    生成 · 追加\n"
+            "  Esc      关闭 / 取消生成\n"
             "\n"
             "── 弹窗 ────────────────────────\n"
             "  Esc      关闭\n"
@@ -169,27 +178,30 @@ _STRINGS: dict[str, dict[str, str]] = {
         "key.help": "Help",
         "key.search": "Search",
         "key.agent": "Analyze",
-        "key.save": "Save analysis",
-        "agent.save_title": "Save analysis result (last answer)",
-        "agent.save_draft": "Save draft (drafts dir)",
-        "agent.save_browse": "Append to a file… (browse)",
         "agent.pick_title": "Pick a target file (u = up, Enter = pick, Esc = cancel)",
         "agent.append_block": "## {ts} branch summary draft (AI-generated, needs review)\n- branch: {label} ({harness})",
-        "agent.nothing_to_save": "Nothing to save yet",
-        "agent.placeholder": "Ask the agent about this branch…",
-        "agent.thinking": "(thinking… Esc cancels)",
-        "agent.q_prefix": "Q: ",
-        "agent.a_prefix": "A: ",
-        "agent.files_intro": "Session files (please read):",
-        "agent.history_intro": "Conversation history:",
-        "agent.question_prefix": "Question:",
         "agent.no_selection": "Select a session or branch first",
         "agent.no_files": "This harness stores sessions in a database; analysis is not supported yet",
         "agent.timeout": "Timed out, cancelled",
         "agent.failed": "(failed rc={rc})",
-        "agent.template": "You are sessiontree's branch analysis assistant. Read the session files below and answer the user's questions. Summaries follow four parts by default:\n1. What this branch did\n2. Key decisions and why\n3. Open items / risks\n4. One-line conclusion",
-        "agent.saved": "Draft saved: {path}",
         "agent.appended": "Appended to: {path}",
+        "agent.append_dup": "This file already has a summary block for this branch:\n{line}\n\nAppend anyway?",
+        "save_target.title": "Append target (pick without appending):",
+        "save_target.browse": "Browse…",
+        "agent.template": "You are sessiontree's branch analysis assistant. Below is a session node's full conversation (user questions and AI replies; copied mainline prefix removed). Summarize in plain language, as if explaining to a colleague. Requirements:\n1. First line: a one-sentence conclusion in plain words.\n2. Short sentences, no jargon piles; a few messages → 2-3 sentences only.\n3. Plain text only — no markdown symbols (#, *, -, backticks).\n4. Only use the given content; do not speculate.",
+        "summary.generate": "Generate",
+        "summary.append": "Append",
+        "summary.generating": "Generating…",
+        "summary.generating_n": "Generating {i}/{n}: {label}…",
+        "summary.placeholder": "(not generated — press the Generate button)",
+        "summary.target": "Append to: {path}",
+        "summary.target_none": "Append to: not set — press [Append] to pick",
+        "agent.target_set": "Append target set to: {path}",
+        "summary.failed": "(summary failed rc={rc})",
+        "summary.orphan_note": "(parent file missing — copied mainline could not be cut; content may include mainline)",
+        "summary.budget_note": "(content too long; middle omitted)",
+        "summary.segment_intro": "Below is node [{label}]'s conversation (user questions and AI replies; copied mainline prefix removed):",
+        "summary.parent_background": "Parent branch summary (background only — do not include it in your summary):",
         "status.sessions": "{n} sessions",
         "status.archived": "{n} archived",
         "status.filter": "filter:{f}",
@@ -212,8 +224,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  v        show/hide archived\n"
             "  s        settings\n"
             "  g        full-text search\n"
-            "  a        analyze branch (agent panel)\n"
-            "  Ctrl+S   save analysis result (panel open)\n"
+            "  a        analyze branch (summary view; buttons generate/append)\n"
             "  ← →      collapse · expand\n"
             "  Ctrl+R   reload config\n"
             "  Ctrl+P   command palette (off by default, enable in settings)\n"
@@ -224,6 +235,13 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  /        search prompts (n/N jump)\n"
             "  Enter    resume session\n"
             "  Tab/Esc  back to tree\n"
+            "\n"
+            "── Summary panel ───────────────\n"
+            "  ↑ ↓      scroll (PgUp/PgDn page)\n"
+            "  Tab/← →  switch button\n"
+            "  Enter    press focused button\n"
+            "  g · s    generate · append\n"
+            "  Esc      close / cancel generation\n"
             "\n"
             "── Dialogs ─────────────────────\n"
             "  Esc      close\n"

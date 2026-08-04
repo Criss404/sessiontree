@@ -2118,115 +2118,246 @@ async def run_codex() -> None:
 async def run_analyze() -> None:
     import shutil as _shutil
 
+    from textual.widgets import Button as _Button
+
+    from sessiontree.adapters import get_adapter
     from sessiontree.agent_panel import AgentPanel
-    from sessiontree.save_target import FilePickerScreen, SaveTargetScreen
-    from sessiontree.state import data_dir
+    from sessiontree.app import ConfirmScreen, FilePickerScreen
+    from sessiontree.state import State
     import sessiontree.adapters.qoder as PQ
 
     AX = Path("/tmp/sessiontree-analyze-proj")
     _shutil.rmtree(AX, ignore_errors=True)
     AX.mkdir(parents=True)
-    for sid, title, text, forked in (("aa-1", "分析主线", "主线提问", None),
-                                     ("bb-1", "分析分支", "分支提问", "aa-1")):
-        recs = [{"type": "user", "uuid": str(uuid.uuid4()), "timestamp": "2026-07-28T09:00:00.000Z",
-                 "sessionId": sid, "message": {"role": "user", "content": text},
-                 "cwd": str(AX)}]
+    _shutil.rmtree(os.environ["SESSIONTREE_DATA_DIR"], ignore_errors=True)  # fresh summary cache
+
+    # aa = mainline root; bb = fork whose file carries aa's copied prefix
+    # (real Qoder fork shape: the copy keeps record uuids / assistant message
+    # ids, so the uuid-intersection rule must cut it, §34.4 Q3).
+    U_MAIN = "u-main"
+    M_MAIN = "m-main"
+
+    def user_rec(sid, uuid_, text, forked=None):
+        r = {"type": "user", "uuid": uuid_, "timestamp": "2026-07-28T09:00:00.000Z",
+             "sessionId": sid, "message": {"role": "user", "content": text}, "cwd": str(AX)}
         if forked:
-            recs[0]["forkedFrom"] = {"sessionId": forked, "messageUuid": str(uuid.uuid4())}
-        recs.append({"type": "ai-title", "sessionId": sid, "aiTitle": title})
-        (AX / f"{sid}.jsonl").write_text("\n".join(json.dumps(r) for r in recs), encoding="utf-8")
+            r["forkedFrom"] = {"sessionId": "aa-1", "messageUuid": forked}
+        return r
+
+    def asst_rec(sid, mid, text):
+        return {"type": "assistant", "uuid": f"u-{mid}", "timestamp": "2026-07-28T09:01:00.000Z",
+                "sessionId": sid, "message": {"id": mid, "role": "assistant",
+                                              "content": [{"type": "text", "text": text}]}}
+
+    (AX / "aa-1.jsonl").write_text("\n".join(json.dumps(r) for r in [
+        user_rec("aa-1", U_MAIN, "主线提问"),
+        asst_rec("aa-1", M_MAIN, "主线回复"),
+        {"type": "ai-title", "sessionId": "aa-1", "aiTitle": "分析主线"},
+    ]), encoding="utf-8")
+    (AX / "bb-1.jsonl").write_text("\n".join(json.dumps(r) for r in [
+        user_rec("bb-1", U_MAIN, "主线提问", forked=U_MAIN),  # fork marker + copied user rec
+        asst_rec("bb-1", M_MAIN, "主线回复"),                  # copied assistant rec
+        user_rec("bb-1", "u-own", "分支自有提问"),
+        asst_rec("bb-1", "m-own", "分支自有回复"),
+        {"type": "ai-title", "sessionId": "bb-1", "aiTitle": "分析分支"},
+    ]), encoding="utf-8")
+    (AX / "notes.json").write_text("{}", encoding="utf-8")   # 选择器应隐藏
+    (AX / "notes.md").write_text("# 笔记\n", encoding="utf-8")
+    (AX / "docs").mkdir(exist_ok=True)
     old = time.time() - 3600
     for f in AX.glob("*.jsonl"):
         os.utime(f, (old, old))
     os.environ["SESSIONTREE_QODER_PROJECTS"] = str(AX)
+
+    LOG = Path("/tmp/sessiontree-ask-log.txt")
+    LOG.write_text("")
     FAKE_A = Path("/tmp/sessiontree-test-bin/fakeask")
     FAKE_A.write_text('#!/bin/sh\n'
-                      'echo "$PWD" > /tmp/sessiontree-ask-cwd.txt\n'
-                      'echo "$@" > /tmp/sessiontree-ask-args.txt\n'
-                      'echo "FAKE-ANSWER-内容"\n')
+                      'echo "=== CALL ===" >> /tmp/sessiontree-ask-log.txt\n'
+                      'echo "cwd=$PWD" >> /tmp/sessiontree-ask-log.txt\n'
+                      'echo "$@" >> /tmp/sessiontree-ask-log.txt\n'
+                      'sleep 0.5\n'
+                      'printf \'FAKE-SUMMARY-内容\n%.0s\' $(seq 1 60)\n')
     FAKE_A.chmod(0o755)
     old_bin = PQ.QODER_BIN
     PQ.QODER_BIN = str(FAKE_A)
+
+    def calls() -> list[str]:
+        return LOG.read_text(encoding="utf-8").split("=== CALL ===")[1:]
+
+    async def wait_idle(panel, pilot, n=150):
+        for _ in range(n):
+            if not panel.generating:
+                return
+            await pilot.pause(0.05)
+        raise AssertionError("generation did not finish")
+
+    adapter = get_adapter("qoder")
+    # data-level truncation: bb's own content excludes the copied prefix
+    aa_meta = adapter.parse_session_file(AX / "aa-1.jsonl")
+    bb_meta = adapter.parse_session_file(AX / "bb-1.jsonl")
+    own = adapter.conversation_turns(bb_meta, exclude_ids=adapter.conversation_ids(aa_meta.path))
+    assert [t.text for t in own] == ["分支自有提问", "分支自有回复"], f"截断后应只剩自有内容: {own}"
+    full = adapter.conversation_turns(bb_meta)
+    assert len(full) == 4, f"未截断应含拷贝: {full}"
+
+    # display_text: 面板显示剥离 markdown 符号,原文保留
+    from sessiontree.summary import display_text
+    cleaned = display_text("## 标题\n**粗体**\n- 列表项\n`代码`\n1. 保留编号")
+    assert cleaned == "标题\n粗体\n列表项\n代码\n1. 保留编号", f"清理结果: {cleaned!r}"
+
     try:
         state = State()
         app = SessionTreeApp(project_dir=AX, state=state)
         async with app.run_test(size=(120, 40)) as pilot:
             tree = app.query_one("#tree", Tree)
-            node = find(tree.root, "分析分支")
-            tree.move_cursor(node)
-            await pilot.pause()
+            await pilot.pause(0.2)
+            # §34.4 根因1: 启动即按 a(不移动光标)必须能打开面板
             await pilot.press("a")
             await pilot.pause()
             panel = app.query_one("#agent-panel", AgentPanel)
-            assert panel.is_open(), "a 应打开分析面板"
-            # layout: the tree keeps its full width (art/petals unchanged); the
-            # panel is only the input box at the bottom-right; the tree itself
-            # paints the window (veil + title + Q/A text) over its right side
-            assert tree.region.width >= 110, f"树应保持全宽: {tree.region}"
-            assert abs(panel.region.x + panel.region.width - (tree.region.x + tree.region.width)) <= 2, \
-                f"输入框应贴右下: panel={panel.region} tree={tree.region}"
-            assert panel.region.y + panel.region.height == tree.region.y + tree.region.height, \
-                "输入框应在树底部"
-            assert tree.agent_panel is panel, "树应持有面板引用(树内绘制)"
-            assert "分析分支" in tree.render_line(0).text, "树应绘制面板标题行"
-            assert panel.target == [AX / "bb-1.jsonl"], f"面板应绑定选中会话文件: {panel.target}"
-            for ch in "这枝做了什么":
-                await pilot.press(ch)
-            await pilot.press("enter")
-            await pilot.pause(0.4)
-            args = Path("/tmp/sessiontree-ask-args.txt").read_text()
-            assert str(AX / "bb-1.jsonl") in args, "prompt 应含会话文件路径"
-            assert "这枝做了什么" in args, "prompt 应含问题"
-            tree_text = "\n".join(tree.render_line(y).text for y in range(8))
-            assert "FAKE-ANSWER-内容" in tree_text, "回答应渲染在树绘制的面板里"
-            cwd = Path("/tmp/sessiontree-ask-cwd.txt").read_text().strip()
-            assert "sessiontree-agent" in cwd, f"问答应运行在 scratch 工作区: {cwd}"
-            # multi-turn: history stitched into the next prompt
-            for ch in "为什么":
-                await pilot.press(ch)
-            await pilot.press("enter")
-            await pilot.pause(0.4)
-            args2 = Path("/tmp/sessiontree-ask-args.txt").read_text()
-            assert "FAKE-ANSWER-内容" in args2 and "这枝做了什么" in args2, "第二轮 prompt 应含历史问答"
+            assert panel.is_open(), "启动后直接按 a 应打开总结视图"
+            assert [s.session_id for s in panel.segments] == ["aa-1"], "根节点链应只有自己"
+            assert "未设置" in str(panel.query_one("#agent-target").content), \
+                "无已有决议文件时应显示未设置(不自动创建)"
+            gen = panel.query_one("#agent-gen", _Button)
+            app_btn = panel.query_one("#agent-append", _Button)
+            assert not gen.disabled and app_btn.disabled, "缺失段时生成可点、追加灰显"
             await pilot.press("escape")
             await pilot.pause()
             assert not panel.is_open(), "Esc 应关闭面板"
-            assert tree.region.width >= 110, "关闭后树仍应全宽"
-            # reopen, answer, save as draft
-            tree.move_cursor(node)
+
+            # 分支节点:链 = 主线 + 支线
+            tree.move_cursor(find(tree.root, "分析分支"))
+            await pilot.pause()
             await pilot.press("a")
             await pilot.pause()
-            for ch in "总结":
-                await pilot.press(ch)
-            await pilot.press("enter")
-            await pilot.pause(0.4)
-            await pilot.press("ctrl+s")
+            assert [s.session_id for s in panel.segments] == ["aa-1", "bb-1"], \
+                f"链应为主线+支线: {[s.session_id for s in panel.segments]}"
+            assert all(s.state == "missing" for s in panel.segments)
+            await pilot.press("g")  # 快捷键生成(等价 [生成总结])
+            await pilot.pause(0.25)
+            assert panel.generating, "g 应触发生成"
+            prog = [t for (_, t, _) in panel.body_lines() if "正在总结" in t]
+            assert prog, f"生成中应显示进度: {prog}"
+            await wait_idle(panel, pilot)
+            cs = calls()
+            assert len(cs) == 2, f"应两次调用(主线+支线): {len(cs)}"
+            assert "大白话" in cs[0] and "一句话结论" in cs[0], "prompt 应要求通俗结论先行"
+            assert "主线提问" in cs[0] and "分支自有提问" not in cs[0], "主线 prompt 不应含支线内容"
+            assert "分支自有提问" in cs[1] and "主线提问" not in cs[1], \
+                f"支线 prompt 应剔除拷贝前缀: {cs[1][:200]}"
+            assert "FAKE-SUMMARY-内容" in cs[1], "支线 prompt 应附父摘要作背景"
+            assert all(s.state == "cached" for s in panel.segments)
+            assert not panel.query_one("#agent-append", _Button).disabled, "总结齐全后追加可点"
+            # 滚动(底部 = 渲染宽度下的真实行数,scroll 由渲染钳制)
+            bottom = max(0, panel.total_lines() - panel._viewport_rows())
+            assert panel.scroll == bottom, "生成后应自动滚到底部(长总结)"
+            s0 = panel.scroll
+            await pilot.press("up")
             await pilot.pause()
-            assert isinstance(app.screen, SaveTargetScreen), "Ctrl+S 应打开保存弹窗"
-            app.screen.query_one("#save-list").index = 0
-            await pilot.press("enter")
+            assert panel.scroll < s0, "↑ 应上滚"
+            await pilot.press("page_down")
             await pilot.pause()
-            drafts = sorted((data_dir() / "drafts").glob("*.md"))
-            assert drafts and "FAKE-ANSWER-内容" in drafts[-1].read_text(encoding="utf-8"), "草稿应保存"
-            # append to a picked file via the browser
-            target = AX / "DECISIONS.md"
-            target.write_text("# 决议\n", encoding="utf-8")
-            await pilot.press("ctrl+s")
+            assert panel.scroll == bottom, "PgDn 应回到底部"
+
+            # 缓存命中:重开不再调用
+            await pilot.press("escape")
             await pilot.pause()
-            app.screen.query_one("#save-list").index = 1  # browse
-            await pilot.press("enter")
+            await pilot.press("a")
             await pilot.pause()
-            assert isinstance(app.screen, FilePickerScreen), "应打开文件选择器"
-            app.screen.dismiss(target)
+            assert all(s.state == "cached" for s in panel.segments)
+            assert len(calls()) == 2, "缓存命中不应再调用 CLI"
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # 无目标(auto-read 未检测到)→ s 弹快速窗,Esc 取消
+            from sessiontree.save_target import SaveTargetScreen
+            await pilot.press("a")
+            await pilot.pause()
+            assert "未设置" in str(panel.query_one("#agent-target").content), "无决议文件时应未设置"
+            await pilot.press("s")
+            await pilot.pause()
+            assert isinstance(app.screen, SaveTargetScreen), "无目标时 s 应弹快速窗"
+            await pilot.press("escape")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # auto-read:项目存在 docs/DECISIONS.md → 目标行直接显示,s 一键追加
+            target = AX / "docs" / "DECISIONS.md"
+            target.write_text("# 决议\n", encoding="utf-8")  # 已存在文件,不自动创建
+            await pilot.press("a")
+            await pilot.pause()
+            assert "DECISIONS.md" in str(panel.query_one("#agent-target").content), \
+                "auto-read 应检测到已存在的决议文件"
+            await pilot.press("s")
             await pilot.pause(0.3)
+            assert not isinstance(app.screen, SaveTargetScreen), "有目标时 s 不应弹窗"
             content = target.read_text(encoding="utf-8")
-            assert "FAKE-ANSWER-内容" in content and "待确认" in content, "应追加草稿块(带标注)"
-            assert str(target) in state.agent_targets(str(AX)), "目标文件应被记忆"
-            # recent target shows up next time
-            await pilot.press("ctrl+s")
+            assert "FAKE-SUMMARY-内容" in content and "待确认" in content and "分析分支" in content, \
+                "应一键追加到检测到的目标"
+            assert str(target) in state.agent_targets(str(AX)), "追加后应记录最近目标"
+
+            # 换目标:t → 快速窗(最近目标 + 浏览)→ 选择器(自动进 docs + 过滤)→ notes.md(不追加)
+            await pilot.press("t")
             await pilot.pause()
-            names = [it.name for it in app.screen.query_one("#save-list").children if it.name]
-            assert str(target) in names, f"最近目标应出现在保存弹窗: {names}"
+            assert isinstance(app.screen, SaveTargetScreen), "t 应弹换目标窗"
+            names = [it.name for it in app.screen.query_one("#st-list").children if it.name]
+            assert str(target) in names, f"最近目标应列出: {names}"
+            app.screen.query_one("#st-list").index = len(names) - 1  # 浏览…
+            await pilot.press("enter")
+            await pilot.pause()
+            assert isinstance(app.screen, FilePickerScreen), "浏览应打开文件选择器"
+            assert app.screen.root == AX / "docs", "有 docs/ 时应自动进入"
+            await pilot.press("u")  # 回项目根,验证过滤
+            await pilot.pause()
+            labels = [str(c.label).strip() for c in app.screen.query_one("#fp-tree").root.children]
+            assert "notes.md" in labels and "docs" in labels, f"应显示文档与目录: {labels}"
+            assert "notes.json" not in labels, f"json 应被过滤: {labels}"
+            notes = AX / "notes.md"
+            app.screen.dismiss(notes)
+            await pilot.pause(0.3)
+            assert "notes.md" in str(panel.query_one("#agent-target").content), "换目标后常显应更新"
+            assert "FAKE-SUMMARY-内容" not in notes.read_text(encoding="utf-8"), "换目标不应触发追加"
+
+            # 防重:s 追加到新目标(无块→直接追加;再次→确认窗)
+            await pilot.press("s")
+            await pilot.pause(0.3)
+            assert not isinstance(app.screen, ConfirmScreen), "无同分支块不应弹确认"
+            assert "FAKE-SUMMARY-内容" in notes.read_text(encoding="utf-8"), "应直接追加到新目标"
+            await pilot.press("s")
+            await pilot.pause(0.3)
+            assert isinstance(app.screen, ConfirmScreen), "已有同分支块应弹防重确认"
+            await pilot.press("y")
+            await pilot.pause(0.3)
+            content2 = notes.read_text(encoding="utf-8")
+            assert content2.count("待确认") == 2, "确认后应再追加一块"
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # 过期:bb 文件 mtime 变化 → 支线段重新缺失
+            with (AX / "bb-1.jsonl").open("a", encoding="utf-8") as fh:
+                fh.write("\n" + json.dumps(user_rec("bb-1", "u-new", "新增提问")))
+            await pilot.press("a")
+            await pilot.pause()
+            assert [s.state for s in panel.segments] == ["cached", "missing"], "mtime 变后支线应过期"
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # Esc 取消生成:过期段生成中关窗 → 不保存、不再继续
+            await pilot.press("a")
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause(0.25)
+            assert panel.generating, "生成应已开始"
+            await pilot.press("escape")
+            await pilot.pause(0.4)
+            assert not panel.is_open(), "Esc 应关闭面板"
+            assert len(calls()) <= 4, "取消后不应继续生成"
+            await pilot.press("a")
+            await pilot.pause()
+            assert [s.state for s in panel.segments] == ["cached", "missing"], "取消段不应入缓存"
             await pilot.press("escape")
             await pilot.pause()
     finally:

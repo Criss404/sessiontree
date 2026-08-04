@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..i18n import tr
-from .base import HarnessAdapter, SessionMeta, UserTurn
+from .base import ConversationTurn, HarnessAdapter, SessionMeta, UserTurn
 
 
 def _content_text(content) -> str:
@@ -72,6 +72,89 @@ class JsonlFamilyAdapter(HarnessAdapter):
 
     def _ts_of(self, rec: dict) -> datetime | None:
         return _parse_timestamp(rec.get("timestamp"))
+
+    def _assistant_key_of(self, rec: dict):
+        """Key grouping the streaming snapshots of one assistant message.
+        Qoder/CC emit several records per message (same nested message.id);
+        real-data check: each key has at most ONE text-bearing record, so the
+        rebuild keeps that record's text and the reply comes out complete."""
+        mid = _msg_dict(rec).get("id")
+        if isinstance(mid, str) and mid:
+            return mid
+        rid = rec.get("id")
+        if isinstance(rid, str) and rid:
+            return rid
+        return self._uid_of(rec)
+
+    def _identity_of(self, rec: dict, role: str):
+        """Stable record identity for fork-copy detection. None = no identity:
+        the _lineN fallback is position-dependent and must never be used for
+        cross-file matching (it would wrongly exclude the branch's own records)."""
+        ident = self._assistant_key_of(rec) if role == "assistant" else self._uid_of(rec)
+        return ident if isinstance(ident, str) else None
+
+    def conversation_ids(self, path: Path) -> set[str]:
+        ids: set[str] = set()
+        try:
+            fh = path.open("r", encoding="utf-8", errors="replace")
+        except OSError:
+            return ids
+        with fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                role = self._role_of(rec)
+                if role is None or self._is_meta(rec):
+                    continue
+                ident = self._identity_of(rec, role)
+                if ident is not None:
+                    ids.add(ident)
+        return ids
+
+    def conversation_turns(self, session: SessionMeta, exclude_ids: set[str] | None = None) -> list[ConversationTurn]:
+        turns: list[ConversationTurn] = []
+        try:
+            fh = session.path.open("r", encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        seen_users: set[str] = set()
+        assistant_seen: set[str] = set()
+        with fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                role = self._role_of(rec)
+                if role is None or self._is_meta(rec):
+                    continue
+                ident = self._identity_of(rec, role)
+                if exclude_ids is not None and ident is not None and ident in exclude_ids:
+                    continue  # copied fork prefix: not this branch's own content
+                ts = self._ts_of(rec)
+                if role == "user":
+                    if ident is None:
+                        ident = f"_line{len(seen_users)}"
+                    if ident in seen_users:
+                        continue
+                    seen_users.add(ident)
+                    text = self._clean_user_text(self._text_of(rec))
+                    if text:
+                        turns.append(ConversationTurn("user", text, ts))
+                else:
+                    text = self._text_of(rec)
+                    if text.strip() and ident is not None and ident not in assistant_seen:
+                        assistant_seen.add(ident)
+                        turns.append(ConversationTurn("assistant", text, ts))
+        return turns
 
     # ---------- parsing ----------
 

@@ -66,6 +66,14 @@ class UserTurn:
     timestamp: datetime | None
 
 
+@dataclass
+class ConversationTurn:
+    """One user question or assistant reply, in file order (§34.4 Q1)."""
+    role: str  # "user" | "assistant"
+    text: str
+    timestamp: datetime | None
+
+
 def format_age(epoch: float) -> str:
     delta = max(0, time.time() - epoch)
     if delta < 60:
@@ -181,6 +189,23 @@ class HarnessAdapter(ABC):
                 pass
             return 124, tr("agent.timeout")
         return proc.returncode, (out or "").strip()
+
+    # ---------- summary panel: conversation extraction (v3.0, §34.4) ----------
+
+    def conversation_ids(self, path: Path) -> set[str]:
+        """Identity set of a session's conversation records. Fork files carry a
+        verbatim copy of the parent transcript (§34.4 Q3, verified on real data
+        for Qoder/CC/pi/codebuddy); records whose identity also exists in the
+        parent file are the copy, not the branch's own content. Empty set =
+        no truncation (identities unknown, e.g. Codex's wrapper records)."""
+        return set()
+
+    def conversation_turns(self, session: SessionMeta, exclude_ids: set[str] | None = None) -> list[ConversationTurn]:
+        """User questions + assistant replies in file order, with the copied
+        fork prefix (identity in exclude_ids) skipped. File-backed adapters
+        only; SQLite-backed harnesses stay unsupported for the summary panel
+        and fall back to user turns only."""
+        return [ConversationTurn("user", t.text, t.timestamp) for t in self.user_turns(session)]
 
     def resume_command(self, session: SessionMeta, fork: bool = False) -> list[str]:
         cmd = [self.binary(), "--resume", session.session_id]

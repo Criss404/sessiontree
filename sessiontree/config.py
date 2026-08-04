@@ -15,7 +15,7 @@ DEFAULTS: dict = {
     "format": {"node": ""},
     "effects": {"enabled": "auto", "fps": 15, "fall_speed": 4, "density": 0.008, "chars": ["·", "✻"], "color": "grey62", "drift": 1.2},
     "art": {"image": "", "max_width": 0.6, "dim": 1.0, "crop": "full", "fps": 10, "anchor": "bottom-right", "margin": 1, "alpha_min": 40, "shrink": "scale"},
-    "agent": {"prompt_template": "", "timeout": 120, "drafts_dir": ""},
+    "agent": {"prompt_template": "", "timeout": 120},
     "harness": {"enabled": []},
 }
 
@@ -136,11 +136,9 @@ dialog_height = 0.6  # Tab 展开对话记录栏时占屏高比例(0.2-0.9)
 [agent]
 # 分支分析面板(a 键):用选中会话所属 harness 自己的 CLI 非交互问答。
 # prompt_template 留空 = 用界面语言的默认四要素模板;自定义时写在这里。
-# timeout = 单次问答超时秒数(超时自动取消)
-# drafts_dir = 草稿保存目录(留空 = ~/.config/sessiontree/drafts)
+# timeout = 单次总结超时秒数(超时自动取消)
 # prompt_template = ""
 # timeout = 120
-# drafts_dir = ""
 """
 
 TCSS_TEMPLATE = """\
