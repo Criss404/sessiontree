@@ -16,6 +16,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "key.quit": "退出",
         "key.help": "帮助",
         "key.search": "全文搜索",
+        "key.node_summary": "摘要",
+        "key.node_summary.hint": "本会话摘要开关",
         "agent.timeout": "等待超时,已取消",
         "agent.failed": "(失败 rc={rc})",
         "agent.template": "你是 sessiontree 的会话摘要助手。下面是一个会话的对话记录(用户提问与 AI 回复,主线拷贝已剔除)。用一句话(20 字以内)概括这个会话最终做了什么或解决了什么,像跟同事口头解释。要求:纯文本,不要 markdown 符号,不要任何前缀。只依据给出的内容。",
@@ -47,6 +49,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  ← →      收起 · 展开\n"
             "  Ctrl+R   重载配置\n"
             "  Ctrl+P   命令面板(默认关,设置里开)\n"
+            "  x        本会话摘要开关\n"
             "  q        退出\n"
             "\n"
             "── 对话记录栏 ──────────────────\n"
@@ -98,6 +101,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "settings.palette.on": "开",
         "settings.palette.off": "关",
         "notify.palette": "命令面板: {state}",
+        "settings.summary": "会话摘要",
+        "settings.summary.on": "开",
+        "settings.summary.off": "关",
+        "notify.summary": "会话摘要: {state}",
+        "notify.summary_node": "本会话摘要: {state}(x 切换)",
+        "summary.off_node": "摘要已关闭(x 开启)",
+        "summary.off_global": "摘要已关闭(设置中开启)",
+        "status.summary": "摘要:{s}",
         "notify.art_error": "立绘图片无法读取: {path}",
         "settings.ok": "[ 确定 ]",
         "settings.back": "[ 返回 ]",
@@ -151,6 +162,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "key.quit": "Quit",
         "key.help": "Help",
         "key.search": "Search",
+        "key.node_summary": "summary",
+        "key.node_summary.hint": "toggle this session's summary",
         "agent.timeout": "Timed out, cancelled",
         "agent.failed": "(failed rc={rc})",
         "agent.template": "You are sessiontree's session summarizer. Below is a session's conversation (user questions and AI replies; copied mainline prefix removed). Summarize in ONE sentence (≤20 words) what this session ultimately did or solved, as if explaining to a colleague. Plain text only — no markdown symbols, no prefixes. Only use the given content.",
@@ -182,6 +195,7 @@ _STRINGS: dict[str, dict[str, str]] = {
             "  ← →      collapse · expand\n"
             "  Ctrl+R   reload config\n"
             "  Ctrl+P   command palette (off by default, enable in settings)\n"
+            "  x        toggle this session's summary\n"
             "  q        quit\n"
             "\n"
             "── Turn browser ────────────────\n"
@@ -233,6 +247,14 @@ _STRINGS: dict[str, dict[str, str]] = {
         "settings.palette.on": "on",
         "settings.palette.off": "off",
         "notify.palette": "Command palette: {state}",
+        "settings.summary": "Session summaries",
+        "settings.summary.on": "on",
+        "settings.summary.off": "off",
+        "notify.summary": "Session summaries: {state}",
+        "notify.summary_node": "This session's summary: {state} (x toggles)",
+        "summary.off_node": "summary off for this session (x enables)",
+        "summary.off_global": "summaries off (enable in settings)",
+        "status.summary": "summaries:{s}",
         "notify.art_error": "Cannot read art image: {path}",
         "settings.ok": "[ OK ]",
         "settings.back": "[ Back ]",

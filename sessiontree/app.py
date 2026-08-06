@@ -472,6 +472,7 @@ class SettingsScreen(ModalScreen[str | None]):
                 ListItem(Label("", id="opt-effects"), name="effects"),
                 ListItem(Label("", id="opt-art"), name="art"),
                 ListItem(Label("", id="opt-palette"), name="palette"),
+                ListItem(Label("", id="opt-summary"), name="summary"),
                 ListItem(Label(Text(tr("settings.ok")), id="opt-ok"), name="ok"),
                 ListItem(Label(Text(tr("settings.back")), id="opt-back"), name="back"),
                 ListItem(Label(Text(tr("settings.help")), id="opt-help"), name="help"),
@@ -496,6 +497,8 @@ class SettingsScreen(ModalScreen[str | None]):
             art_label.update(f"{tr('settings.art')}: ◀ {state} ▶")
         pal = "on" if self.app.use_command_palette else "off"
         self.query_one("#opt-palette", Label).update(f"{tr('settings.palette')}: ◀ {tr('settings.palette.' + pal)} ▶")
+        smode = "on" if self.app.summary_globally_on() else "off"
+        self.query_one("#opt-summary", Label).update(f"{tr('settings.summary')}: ◀ {tr('settings.summary.' + smode)} ▶")
 
     def _row(self) -> str | None:
         item = self.query_one(ListView).highlighted_child
@@ -513,6 +516,8 @@ class SettingsScreen(ModalScreen[str | None]):
             self.app.cycle_art(direction)
         elif row == "palette":
             self.app.cycle_palette(direction)
+        elif row == "summary":
+            self.app.cycle_summary(direction)
         self._refresh()
 
     def key_right(self) -> None:
@@ -529,7 +534,7 @@ class SettingsScreen(ModalScreen[str | None]):
             self.app.push_screen(HelpScreen())
         elif name in ("ok", "lang"):
             self.dismiss(self.pending_lang if self.pending_lang != get_lang() else None)
-        elif name in ("skin", "effects", "art", "palette"):
+        elif name in ("skin", "effects", "art", "palette", "summary"):
             self._step(1)
 
     def key_escape(self, event) -> None:
@@ -560,7 +565,7 @@ class SessionTreeAppBase(App):
     #dialog { display: none; border-top: solid $accent; padding: 0 1; }
     #dialog ListItem { padding: 0 1; margin-bottom: 1; }
     #filter { dock: bottom; display: none; margin-bottom: 1; }
-    #status { height: 1; padding: 0 1; background: $surface; color: $text-muted; border-top: solid $accent; }
+    #status { height: 1; padding: 0 1; background: $surface; color: $text-muted; }
     * { scrollbar-color: $accent; scrollbar-background: $surface; scrollbar-color-hover: $accent; scrollbar-color-active: $accent; }
     #confirm-box, #rename-box, #project-box, #settings-box, #help-box, #search-box {
         width: 70%; max-height: 80%; border: round $accent; background: $surface; padding: 1 2;
@@ -711,6 +716,13 @@ class SessionTreeAppBase(App):
         self.state.set_palette(mode)
         self.use_command_palette = mode == "on"
         self.notify(tr("notify.palette", state=tr("settings.palette." + mode)), markup=False)
+
+    def cycle_summary(self, direction: int = 1) -> None:
+        mode = "off" if self.summary_globally_on() else "on"
+        self.state.set_summary(mode)
+        self._refresh_preview_for_selection()
+        self._update_status()
+        self.notify(tr("notify.summary", state=tr("settings.summary." + mode)), markup=False)
 
     # ---------- dialog pane ----------
 
@@ -952,6 +964,7 @@ class SessionTreeAppBase(App):
             parts.append(tr("status.filter", f=self.filter_text))
         if self.show_archived:
             parts.append(tr("status.archived_view"))
+        parts.append(tr("status.summary", s=tr("settings.summary.on" if self.summary_globally_on() else "settings.summary.off")))
         status.update(" · ".join(parts))
 
     def _node_label(self, meta: SessionMeta) -> Text:
@@ -1005,6 +1018,16 @@ class SessionTreeAppBase(App):
         if self._summary_timer is not None:
             self._summary_timer.stop()
             self._summary_timer = None
+        if not self._summary_allowed(meta):
+            # toggled off (per-session or global) or empty session: no
+            # generation, no placeholder — just a clear hint of why
+            if not self.summary_globally_on():
+                self._render_preview_off(meta, tr("summary.off_global"))
+            elif self.state.no_summary(meta.session_id):
+                self._render_preview_off(meta, tr("summary.off_node"))
+            else:
+                self._render_preview(meta, None)
+            return
         cached = self._cached_summary(meta)
         if cached is not None:
             self._render_preview(meta, cached)
@@ -1016,6 +1039,59 @@ class SessionTreeAppBase(App):
         else:
             self._render_preview(meta, "")
         self._summary_timer = self.set_timer(0.4, lambda: self._start_summary(meta))
+
+    def summary_globally_on(self) -> bool:
+        state = self.state.summary()
+        if state == "off":
+            return False
+        if state == "on":
+            return True
+        return bool(self.config.agent("enabled"))
+
+    def _summary_allowed(self, meta: SessionMeta) -> bool:
+        """Generation gate: global on AND this session on AND has content."""
+        if not self.summary_globally_on():
+            return False
+        if self.state.no_summary(meta.session_id):
+            return False
+        if meta.message_count == 0:
+            return False
+        return True
+
+    def _refresh_preview_for_selection(self) -> None:
+        meta = self._selected()
+        if isinstance(meta, SessionMeta):
+            self._render_preview_current(meta)
+
+    def _render_preview_current(self, meta: SessionMeta) -> None:
+        if self._summary_allowed(meta):
+            cached = self._cached_summary(meta)
+            if cached is not None:
+                self._render_preview(meta, cached)
+            else:
+                self._render_preview(meta, "")
+        elif not self.summary_globally_on():
+            self._render_preview_off(meta, tr("summary.off_global"))
+        elif self.state.no_summary(meta.session_id):
+            self._render_preview_off(meta, tr("summary.off_node"))
+        else:
+            self._render_preview(meta, None)
+
+    def _render_preview_off(self, meta: SessionMeta, hint: str) -> None:
+        preview = self.query_one("#preview", Static)
+        n = int(self.config.ui("preview_lines"))
+        lines = self.adapter.preview_user_texts(meta, head=n, tail=n)
+        text = Text()
+        text.append(meta.session_id + "\n", style="dim")
+        text.append("✎ " + hint + "\n", style="dim")
+        text.append("\n")
+        if lines:
+            for t in lines:
+                text.append("user ", style="bold cyan")
+                text.append(t + "\n")
+        else:
+            text.append(tr("no_user_msgs"), style="dim")
+        preview.update(text)
 
     def _cached_summary(self, meta: SessionMeta) -> str | None:
         p = getattr(meta, "path", None)
@@ -1074,6 +1150,12 @@ class SessionTreeAppBase(App):
         from .adapters.base import scratch_dir
 
         turns = summary.own_turns(self.adapter, meta, by_id)
+        if not turns:
+            # a freshly forked session may have zero own turns (the file is
+            # all copied mainline): skip the call instead of paying for a
+            # "no content" answer
+            self.call_from_thread(self._finish_summary, meta, -1, "")
+            return
         prompt = summary.build_prompt(template, turns)
         scratch = scratch_dir()
         rc, out = self.adapter.ask(prompt, scratch, timeout=timeout,
@@ -1082,6 +1164,12 @@ class SessionTreeAppBase(App):
 
     def _finish_summary(self, meta: SessionMeta, rc: int, out: str) -> None:
         self._summary_proc = None
+        if rc == -1:
+            # empty conversation: nothing to summarize, no cache, no failure
+            self._summary_for = None
+            if self._selected() is not None and self._selected().session_id == meta.session_id:
+                self._render_preview(meta, None)
+            return
         if rc == 0 and out:
             p = getattr(meta, "path", None)
             if p is not None and Path(p).is_file():
@@ -1399,6 +1487,25 @@ class SessionTreeAppBase(App):
 
         self.push_screen(SettingsScreen(), done)
 
+    def action_toggle_node_summary(self) -> None:
+        """x: toggle the SELECTED session's own summary switch."""
+        meta = self._selected()
+        if meta is None:
+            return
+        off = not self.state.no_summary(meta.session_id)
+        self.state.set_no_summary(meta.session_id, off)
+        self._refresh_preview_for_selection()
+        if off and not self.summary_globally_on():
+            self.notify(tr("notify.summary_node", state=tr("settings.summary.off"))
+                        + " · " + tr("summary.off_global"), markup=False)
+        elif not self.summary_globally_on():
+            # global is off: this session is enabled, but nothing generates
+            self.notify(tr("notify.summary_node", state=tr("settings.summary.on"))
+                        + " · " + tr("summary.off_global"), markup=False)
+        else:
+            self.notify(tr("notify.summary_node", state=tr("settings.summary." + ("off" if off else "on"))),
+                        markup=False)
+
     def action_help(self) -> None:
         self.push_screen(HelpScreen())
 
@@ -1433,6 +1540,7 @@ def build_app_class() -> type[SessionTreeAppBase]:
             Binding("p", "pick_project", tr("key.project")),
             Binding("s", "open_settings", tr("key.settings")),
             Binding("g", "open_search", tr("key.search"), show=False),
+            Binding("x", "toggle_node_summary", tr("key.node_summary"), show=True),
             Binding("question_mark", "help", tr("key.help")),
             Binding("escape", "clear_filter", "", show=False),
             Binding("right", "expand_node", "", show=False),

@@ -107,6 +107,7 @@ One-line session summaries in the preview pane: as you move the cursor, the sele
 
 | Key | Default | Meaning |
 |---|---|---|
+| `enabled` | `false` | global summary switch, off by default (nothing generates until enabled; the settings menu overrides this, `x` toggles a single session) |
 | `prompt_template` | `""` | custom one-line summary prompt; empty = the built-in template (follows the UI language) |
 | `timeout` | `120` | seconds before a running summary is cancelled |
 

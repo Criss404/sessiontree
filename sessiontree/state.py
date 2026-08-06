@@ -49,6 +49,26 @@ class State:
     def archived(self, session_id: str) -> bool:
         return bool(self._data["sessions"].get(session_id, {}).get("archived"))
 
+    def no_summary(self, session_id: str) -> bool:
+        """Per-session summary toggle: True = this session never summarizes."""
+        return bool(self._data["sessions"].get(session_id, {}).get("no_summary"))
+
+    def set_no_summary(self, session_id: str, flag: bool) -> None:
+        entry = self._entry(session_id)
+        if flag:
+            entry["no_summary"] = True
+        else:
+            entry.pop("no_summary", None)
+        self.save()
+
+    def summary(self) -> str | None:
+        """Global summary toggle: "on"/"off", None = follow config."""
+        return self._data.get("summary")
+
+    def set_summary(self, mode: str) -> None:
+        self._data["summary"] = mode
+        self.save()
+
     def lineage(self, session_id: str) -> str | None:
         """Sidecar fork edge: parent session id recorded by sessiontree itself
         (for harnesses whose --fork stores no native lineage)."""

@@ -254,7 +254,8 @@ async def run_petals() -> None:
         await pilot.press("down")
         await pilot.press("down")
         await pilot.press("down")
-        await pilot.press("down")  # effects -> art -> palette -> ok -> back
+        await pilot.press("down")
+        await pilot.press("down")  # effects -> art -> palette -> summary -> ok -> back
         await pilot.press("enter")
         await pilot.pause()
         assert len(app.screen_stack) == 1, "返回应关闭设置窗"
@@ -267,7 +268,8 @@ async def run_petals() -> None:
         await pilot.press("down")
         await pilot.press("down")
         await pilot.press("down")
-        await pilot.press("down")  # effects -> art -> palette -> ok
+        await pilot.press("down")
+        await pilot.press("down")  # effects -> art -> palette -> summary -> ok
         await pilot.press("enter")
         await pilot.pause()
     assert app.restart and app.reopen_settings, "确定应提交语言并请求重启"
@@ -2189,12 +2191,23 @@ async def run_analyze() -> None:
     assert [t.text for t in own] == ["分支自有提问", "分支自有回复"], f"截断后应只剩自有内容: {own}"
 
     try:
+        # 默认全局关(config enabled=false):不生成、预览提示、footer 有 x 键
+        shows = {bd.key: bd.show for bd in SessionTreeApp.BINDINGS}
+        assert shows.get("x") is True, "x 键应显示在 footer"
         app = SessionTreeApp(project_dir=AX, state=State())
         async with app.run_test(size=(120, 40)) as pilot:
             tree = app.query_one("#tree", Tree)
             preview = app.query_one("#preview", _Static)
             await pilot.pause(0.2)
-            # 光标落首节点 → 防抖 0.4s → 懒生成 → 预览区出现一行摘要
+            await pilot.pause(0.8)  # 防抖窗口内也不得生成(全局关)
+            assert len(calls()) == 0, "默认全局关不应生成"
+            assert "摘要已关闭" in str(preview.render()), "默认关应在预览区提示"
+            # 全局开启后:光标落首节点 → 防抖 0.4s → 懒生成 → 预览区出现一行摘要
+            app.state.set_summary("on")
+            tree.move_cursor(find(tree.root, "分析分支"))
+            await pilot.pause(0.2)
+            tree.move_cursor(find(tree.root, "分析主线"))
+            await pilot.pause(0.2)
             for _ in range(50):
                 await pilot.pause(0.1)
                 if "ONE-LINE-摘要" in str(preview.render()):
@@ -2252,6 +2265,48 @@ async def run_analyze() -> None:
             await pilot.press("a")
             await pilot.pause(0.2)
             assert len(app.screen_stack) == 1, "a 键应无效果"
+
+            # x 键:切换本会话摘要开关(有缓存 → 关掉不显示,恢复秒开不重新生成)
+            tree.move_cursor(find(tree.root, "分析主线"))
+            await pilot.pause(0.3)
+            assert "ONE-LINE-摘要" in str(preview.render()), "前置:aa 有缓存摘要"
+            await pilot.press("x")
+            await pilot.pause()
+            assert "摘要已关闭" in str(preview.render()), "x 应关闭本会话摘要并提示"
+            assert "ONE-LINE-摘要" not in str(preview.render()), "关闭后不应显示摘要"
+            await pilot.press("x")
+            await pilot.pause()
+            assert "ONE-LINE-摘要" in str(preview.render()), "再按 x 应恢复显示缓存摘要"
+            assert len(calls()) == 2, "恢复显示不应重新生成"
+
+            # 全拷贝 fork 会话(自有 turns 为空)→ 跳过生成、不显示摘要
+            cc = "cc-1"
+            (AX / f"{cc}.jsonl").write_text("\n".join(json.dumps(r) for r in [
+                user_rec(cc, U_MAIN, "主线提问", forked=U_MAIN),  # 只有主线拷贝
+                asst_rec(cc, M_MAIN, "主线回复"),
+                {"type": "ai-title", "sessionId": cc, "aiTitle": "空壳会话"},
+            ]), encoding="utf-8")
+            os.utime(AX / f"{cc}.jsonl", (old, old))
+            app.reload()
+            await pilot.pause(0.2)
+            n0 = len(calls())
+            tree.move_cursor(find(tree.root, "空壳会话"))
+            await pilot.pause(1.0)
+            assert len(calls()) == n0, "无自有内容不应触发生成"
+            assert "ONE-LINE-摘要" not in str(preview.render()), "空会话不应显示摘要"
+
+            # 全局关:预览显示全局提示,不显示已有缓存
+            app.state.set_summary("off")
+            tree.move_cursor(find(tree.root, "分析主线"))
+            await pilot.pause(0.3)
+            assert "摘要已关闭" in str(preview.render()), "全局关应显示提示"
+            assert "ONE-LINE-摘要" not in str(preview.render()), "全局关不应显示摘要"
+            app.state.set_summary("on")
+            tree.move_cursor(find(tree.root, "分析分支"))  # 先移走再移回,触发高亮
+            await pilot.pause(0.2)
+            tree.move_cursor(find(tree.root, "分析主线"))
+            await pilot.pause(0.3)
+            assert "ONE-LINE-摘要" in str(preview.render()), "恢复全局开后摘要应回来"
     finally:
         PQ.QODER_BIN = old_bin
     print("ANALYZE TESTS PASSED")
