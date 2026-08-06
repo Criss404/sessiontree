@@ -5,6 +5,7 @@ import re
 import threading
 from pathlib import Path
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
@@ -556,6 +557,30 @@ def _parse_template(fmt: str) -> list[tuple[str, str | None]]:
     return parts
 
 
+def _truncate_path_cells(path: str, limit: int = 44) -> str:
+    """Full path elided in the middle at cell width: the root side and the
+    project name both stay, and the status line never wraps or gets clipped."""
+    if cell_len(path) <= limit:
+        return path
+    head = 20  # cells on the root side
+    tail = limit - head - 1  # cells on the name side; one for the ellipsis
+
+    def take(seq: str, budget: int) -> tuple[list[str], int]:
+        chars: list[str] = []
+        used = 0
+        for ch in seq:
+            w = cell_len(ch)
+            if used + w > budget:
+                break
+            chars.append(ch)
+            used += w
+        return chars, used
+
+    hchars, _ = take(path, head)
+    tchars, _ = take(reversed(path), tail)
+    return "".join(hchars) + "…" + "".join(reversed(tchars))
+
+
 class SessionTreeAppBase(App):
     TITLE = "sessiontree"
     CSS = """
@@ -965,6 +990,8 @@ class SessionTreeAppBase(App):
         if self.show_archived:
             parts.append(tr("status.archived_view"))
         parts.append(tr("status.summary", s=tr("settings.summary.on" if self.summary_globally_on() else "settings.summary.off")))
+        parts.append(_truncate_path_cells(str(self.project_dir)))
+        parts.append(tr("status.project", n=len(self._project_history) + 1))
         status.update(" · ".join(parts))
 
     def _node_label(self, meta: SessionMeta) -> Text:

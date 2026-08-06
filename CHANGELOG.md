@@ -2,6 +2,10 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [3.3.0] — 2026-08-06
+
+- **Status line shows the full project path and a switch counter** — after several `p` switches the line only showed the last directory name, so it was impossible to tell where you were. The status line now appends the current project's full absolute path (elided in the middle at cell width when too long, keeping the root side and the project name) and a counter (`项目 N` / `project #N`): the N-th project opened in this session. Switching with `p` increments it; the `Esc` back-step (when no filter is active) decrements it.
+
 ## [3.2.0] — 2026-08-06
 
 - **Two-layer summary toggle** — press `x` on a selected session to switch its own summary off (preview shows a clear hint, no call is made); the settings menu gained a global "Session summaries" row (state > config) and `[agent] enabled` defaults to false — nothing generates until you switch summaries on (settings menu or the footer `x` key). The status line now shows the toggle state, and empty sessions (fresh forks with only copied mainline) are skipped instead of paying for a "no content" answer.

@@ -1695,6 +1695,9 @@ async def run_ux27() -> None:
         st = app.query_one("#status", _Static)
         stext = str(st.render())
         assert "Qoder" in stext and _tr("status.sessions", n=3) in stext, f"状态行应含 harness 与计数: {stext!r}"
+        # 状态行还显示完整路径与切换计数(mount 时 history 为空 → 第 1 个项目,§34.7)
+        assert str(PROJ) in stext, f"状态行应含完整路径: {stext!r}"
+        assert _tr("status.project", n=1) in stext, f"状态行应含项目序号: {stext!r}"
         await pilot.press("slash")
         await pilot.pause()
         for ch in "主线":
@@ -1786,6 +1789,27 @@ async def run_ux27() -> None:
             assert isinstance(app.screen, HelpScreen), "改名流程后 ? 应仍可用"
             await pilot.press("escape")
             await pilot.pause()
+            # 6) p 切换项目 → 路径与序号更新(§34.7;放块末尾,避免影响上文基于 PROJ 的断言)
+            from textual.widgets import ListView as _LV
+            PROJ2 = PROJ_ROOT / "-tmp-demo2"
+            PROJ2.mkdir(parents=True, exist_ok=True)
+            (PROJ2 / "p2-1.jsonl").write_text("\n".join(json.dumps(r) for r in [
+                {"type": "user", "uuid": "p2-u1", "timestamp": "2026-07-28T09:00:00.000Z",
+                 "sessionId": "p2-1", "message": {"role": "user", "content": "第二项目提问"},
+                 "cwd": str(PROJ2)},
+                {"type": "ai-title", "sessionId": "p2-1", "aiTitle": "第二项目"},
+            ]), encoding="utf-8")
+            await pilot.press("p")
+            await pilot.pause()
+            lv = app.screen.query_one(_LV)
+            idx = next(i for i, it in enumerate(lv.children)
+                       if it.name and it.name == f"qoder\x1f{PROJ2}")
+            lv.index = idx
+            await pilot.press("enter")
+            await pilot.pause()
+            stext = str(app.query_one("#status", _Static).render())
+            assert str(PROJ2) in stext, f"切换后状态行应显示新路径: {stext!r}"
+            assert _tr("status.project", n=2) in stext, f"切换后序号应 +1: {stext!r}"
     finally:
         P.QODER_BIN = prev_bin
     print("UX27 TESTS PASSED")
