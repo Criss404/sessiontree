@@ -103,7 +103,7 @@ image = "~/Pictures/miku.png"
 
 ### `[agent]`
 
-预览区会话一行摘要:选中会话按 `x` 开启该会话的摘要——该会话所属 harness 自己的 CLI 基于注入的会话内容生成一句话总结(fork 文件里的主线拷贝前缀自动剔除);结果按会话缓存、文件变更后失效。**每个会话默认关闭,浏览不会触发任何生成**;`enabled` 是全局总开关(默认开,设置菜单覆盖此值)。文件型存储的 harness(Qoder、Claude Code、CodeBuddy、pi、Codex)支持摘要;SQLite 型(OpenCode、Mimocode、Hermes)跳过。设 `SESSIONTREE_SUMMARIES=0` 可禁用懒生成(headless/测试用)。
+预览区会话一行摘要:选中会话按 `x` 开启该会话的摘要——该会话所属 harness 自己的 CLI 基于注入的会话内容生成一句话总结(fork 文件里的主线拷贝前缀自动剔除);结果按会话缓存、文件变更后失效。**每个会话默认关闭,浏览不会触发任何生成**;`enabled` 是全局总开关(默认开,设置菜单覆盖此值)。文件型存储的 harness(Claude Code、Codex、pi、Qoder、CodeBuddy)支持摘要;SQLite 型(OpenCode、Mimocode、Hermes)跳过。设 `SESSIONTREE_SUMMARIES=0` 可禁用懒生成(headless/测试用)。
 
 | 键 | 默认 | 含义 |
 |---|---|---|

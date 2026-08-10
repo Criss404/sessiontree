@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sessiontree"
 version = "3.5.0"
-description = "Tree view and manager for CLI agent session forks (Qoder, Claude Code, OpenCode, and more)"
+description = "Tree view and manager for CLI agent session forks (Claude Code, Codex, OpenCode, and more)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

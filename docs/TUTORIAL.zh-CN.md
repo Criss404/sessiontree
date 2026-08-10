@@ -20,7 +20,7 @@ sessiontree
 自动探测已安装的 harness(存在会话数据即视为已安装);树打开当前项目(取最近活跃的那家)。你会看到类似:
 
 ```
- sessiontree — my-project [Qoder]
+ sessiontree — my-project [Claude Code]
  ├─ RAG knowledge base          (32 msgs, 2h ago)
  │   ├─ Embedding concepts        (8 msgs, 1h ago)
  │   │   └─ LangGraph vs LangChain ● (5 msgs, just now)
@@ -38,7 +38,7 @@ sessiontree
 |---|---|
 | 打开会话 | 高亮它,`Enter`(双开活跃会话前有软警告) |
 | 开分支 | `f`——输入名称(可选,存为别名)或直接 `Enter` 跳过 |
-| 改节点名 | `r`——默认别名;`↑`/`↓` 在 Qoder / Claude Code / pi / Hermes 上切换"写真名" |
+| 改节点名 | `r`——默认别名;`↑`/`↓` 在 Claude Code / pi / Qoder / Hermes 上切换"写真名" |
 | 切项目或 harness | `p`——Tab 分页选择器,每家 harness 一页 |
 | 过滤树 | `/` 输入(Esc 清除) |
 | 归档 | `h` 归档,`u` 取消归档,`v` 切换已归档可见 |
@@ -48,7 +48,7 @@ sessiontree
 
 ### 写真名改名
 
-Qoder、Claude Code、pi 可以在隐藏 tmux 会话里用 harness 自己的 `-n` 参数恢复会话以写入真名;Hermes 用原生 `sessions rename`。名字由 harness 自己写,成功以它的存储为准、之后才清你的别名;失败则什么都不改。活跃会话与不支持的 harness(OpenCode、Mimocode、CodeBuddy)该选项灰显并显示原因。
+Claude Code、pi、Qoder 可以在隐藏 tmux 会话里用 harness 自己的 `-n` 参数恢复会话以写入真名;Hermes 用原生 `sessions rename`。名字由 harness 自己写,成功以它的存储为准、之后才清你的别名;失败则什么都不改。活跃会话与不支持的 harness(OpenCode、Mimocode、CodeBuddy)该选项灰显并显示原因。
 
 ## 对话记录浏览器
 

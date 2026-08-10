@@ -47,11 +47,11 @@ Notes on the test environment:
 - `sessiontree/rename.py` — tmux-driven real-name rename
 - `sessiontree/effects.py`, `sessiontree/art.py` — petals and character art
 - `sessiontree/i18n.py` — zh/en strings; keep both languages in sync when adding UI text
-- `sessiontree/adapters/` — one module per harness; `base.py` defines `HarnessAdapter`, `jsonl_family.py` is shared by the JSONL stores (Qoder, Claude Code, CodeBuddy, pi)
+- `sessiontree/adapters/` — one module per harness; `base.py` defines `HarnessAdapter`, `jsonl_family.py` is shared by the JSONL stores (Claude Code, pi, Qoder, CodeBuddy)
 
 ## Adding a harness adapter
 
-1. Start from `sessiontree/adapters/base.py`. If the store is JSONL in the Qoder/Claude Code shape, subclass `JsonlFamilyAdapter` and override the record hooks (`_role_of` / `_uid_of` / `_text_of` / `_ts_of`); otherwise write the parsing yourself (see `pi.py` for a bespoke example, `opencode.py` for SQLite).
+1. Start from `sessiontree/adapters/base.py`. If the store is JSONL in the Claude Code/Qoder shape, subclass `JsonlFamilyAdapter` and override the record hooks (`_role_of` / `_uid_of` / `_text_of` / `_ts_of`); otherwise write the parsing yourself (see `pi.py` for a bespoke example, `opencode.py` for SQLite).
 2. Get the lineage right: `forkedFrom` (or the store's native parent field) decides the tree; if the harness records no lineage, register `supports_fork=False` semantics and let the sidecar take over.
 3. Implement `resolve_project`, `slug_for_cwd`, `binary`, and the spawn path (`--resume` / `--fork` flags). If the harness has a rename command, wire `rename` into the real-name path in `app.py` + `rename.py`.
 4. Register in `sessiontree/adapters/__init__.py` (`ADAPTERS`).

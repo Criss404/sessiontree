@@ -8,10 +8,10 @@
 
 CLI agent 会话 fork(分叉)树的树形视图与管理器——像 `tree` 一样查看你的 `/branch` 谱系,一键跳进任意会话。
 
-CLI agent harness(承载 agent 的运行环境/CLI)(Qoder、Claude Code、OpenCode 等)把分叉会话存成扁平的会话列表;`/resume` 显示的是无差别的选择器。sessiontree 从原生会话数据重建 fork 谱系,给你一棵可导航的树:
+CLI agent harness(承载 agent 的运行环境/CLI)(Claude Code、Codex、OpenCode 等)把分叉会话存成扁平的会话列表;`/resume` 显示的是无差别的选择器。sessiontree 从原生会话数据重建 fork 谱系,给你一棵可导航的树:
 
 ```
- sessiontree — my-project [Qoder]
+ sessiontree — my-project [Claude Code]
  ├─ RAG knowledge base          (32 msgs, 2h ago)
  │   ├─ Embedding concepts        (8 msgs, 1h ago)
  │   │   └─ LangGraph vs LangChain ● (5 msgs, just now)
@@ -40,7 +40,7 @@ CLI agent harness(承载 agent 的运行环境/CLI)(Qoder、Claude Code、OpenCo
 - **Fork 谱系树** — 由原生 `forkedFrom` 元数据构建,无包装、无锁定;默认不触碰你的会话数据
 - **Enter** 恢复任一节点;**f** 从它分出新分支(先询问分支名——可选,存为别名);**←/→** 折叠/展开分支(鼠标只移动高亮——不会误进会话)
 - 四层标签:你的别名 → 原生会话标题 → AI 标题 → 首条用户消息
-- **改名**(`r`)默认写别名;在支持的 harness(Qoder、Claude Code、pi、Hermes)上可切换"写真名"模式——由 harness 自己写(隐藏 tmux 会话里的 `-n` resume,或 Hermes 原生 `sessions rename`),绝不手改存储
+- **改名**(`r`)默认写别名;在支持的 harness(Claude Code、pi、Qoder、Hermes)上可切换"写真名"模式——由 harness 自己写(隐藏 tmux 会话里的 `-n` resume,或 Hermes 原生 `sessions rename`),绝不手改存储
 - 预览面板、标签过滤(`/`)、归档(`h`/`u`/`v`)、设置菜单(`s`:皮肤、语言 zh/en、特效与立绘开关、命令面板开关、OK/Back 行);按 **?** 看完整键位——footer 只显示常用键
 - **对话记录浏览器** — `Tab` 展开底部面板,浏览高亮会话里你发过的每条 prompt 全文,新的在前;`/` 搜索(`n`/`N` 循环匹配),Enter 恢复会话,`Tab`/`Esc` 收起
 - **全文搜索** — 按 `g` 搜索当前工作区(当前项目)全部会话里你发过的提问;输入即搜,结果按时间倒序、带高亮片段,Enter 直接进入会话
@@ -85,7 +85,7 @@ sessiontree --init-config   # 生成带注释的 config.toml + theme.tcss 模板
 
 自动探测规则:某家 harness 存在会话数据即视为已安装。按 `p` 按 harness 分组浏览所有项目并切换;树头部显示当前数据源(`[Claude Code]`/`[Codex]`)。限制自动探测:在 `config.toml` 里设 `[harness] enabled = ["claude", "codex"]`;命令行位置参数可临时覆盖白名单。
 
-别名、归档标记等状态存在 `~/.config/sessiontree/state.json`;用 `SESSIONTREE_DATA_DIR` 覆盖目录。**默认不触碰会话数据**——唯一例外是改名弹窗里的显式"写真名"模式(`r` 后 `↑`/`↓` 切换),需要确认后由 harness 自己写:Qoder / Claude Code / pi 通过隐藏 tmux 会话里的 `-n` 参数恢复(需要 `tmux`;resume 会追加少量正常运行记录),Hermes 用原生 `sessions rename` 命令。成功以 harness 存储中出现新名为准,之后才清你的别名;超时或失败则什么都不改。活跃会话与不支持的 harness(Codex、OpenCode、Mimocode、CodeBuddy)该选项灰显并显示原因。
+别名、归档标记等状态存在 `~/.config/sessiontree/state.json`;用 `SESSIONTREE_DATA_DIR` 覆盖目录。**默认不触碰会话数据**——唯一例外是改名弹窗里的显式"写真名"模式(`r` 后 `↑`/`↓` 切换),需要确认后由 harness 自己写:Claude Code / pi / Qoder 通过隐藏 tmux 会话里的 `-n` 参数恢复(需要 `tmux`;resume 会追加少量正常运行记录),Hermes 用原生 `sessions rename` 命令。成功以 harness 存储中出现新名为准,之后才清你的别名;超时或失败则什么都不改。活跃会话与不支持的 harness(Codex、OpenCode、Mimocode、CodeBuddy)该选项灰显并显示原因。
 
 **对话记录浏览器**:按 `Tab` 把底部面板展开成可滚动列表,显示高亮会话里你发过的每条 prompt 全文(AI 回复有意排除——用户 prompt 是各家 harness 之间最稳定的字段)。`↑`/`↓` 逐条移动,`PgUp`/`PgDn`/`Home`/`End` 跳转,`/` 搜索你的 prompt 并用 `n`/`N` 循环匹配,Enter 恢复会话(harness CLI 无法定位到某条 turn,所以总是从末尾打开),`Tab` 收起。footer 上下文感知:每个面板只显示自己的键。面板高度:`[ui] dialog_height`(默认 0.6)。树被压矮时立绘等比缩小;设 `[art] shrink = "clip"` 可保持原大、下半身被遮挡。
 
@@ -193,14 +193,14 @@ pip install rembg && rembg i -m isnet-anime input.jpg output.png
 可选覆盖,harness 数据在非常规位置、或二进制不在 `PATH` 时很有用。完整默认值表见 [docs/CONFIGURATION.zh-CN.md](docs/CONFIGURATION.zh-CN.md#环境变量)。
 
 - `SESSIONTREE_DATA_DIR` — sessiontree 自身状态与配置目录(默认 `~/.config/sessiontree`)
-- `SESSIONTREE_QODER_BIN`、`SESSIONTREE_CLAUDE_BIN`、`SESSIONTREE_OPENCODE_BIN`、`SESSIONTREE_MIMOCODE_BIN`、`SESSIONTREE_HERMES_BIN`、`SESSIONTREE_CODEBUDDY_BIN`、`SESSIONTREE_PI_BIN` — 覆盖各 harness 二进制路径(用于恢复/分叉/写真名)
-- `SESSIONTREE_QODER_PROJECTS`、`SESSIONTREE_CLAUDE_PROJECTS`、`SESSIONTREE_CODEBUDDY_PROJECTS` — 覆盖 JSONL 项目根目录
+- `SESSIONTREE_CLAUDE_BIN`、`SESSIONTREE_OPENCODE_BIN`、`SESSIONTREE_PI_BIN`、`SESSIONTREE_QODER_BIN`、`SESSIONTREE_MIMOCODE_BIN`、`SESSIONTREE_HERMES_BIN`、`SESSIONTREE_CODEBUDDY_BIN` — 覆盖各 harness 二进制路径(用于恢复/分叉/写真名)
+- `SESSIONTREE_CLAUDE_PROJECTS`、`SESSIONTREE_QODER_PROJECTS`、`SESSIONTREE_CODEBUDDY_PROJECTS` — 覆盖 JSONL 项目根目录
 - `SESSIONTREE_OPENCODE_DB`、`SESSIONTREE_MIMOCODE_DB`、`SESSIONTREE_HERMES_DB` — 覆盖 SQLite 数据库路径
 - `SESSIONTREE_PI_SESSIONS` — 覆盖 pi 的 sessions 目录
 
 ## 平台支持
 
-v2 支持 Linux / WSL 上的 Claude Code、Codex、OpenCode、pi、Qoder、Mimocode、Hermes、CodeBuddy 八家 CLI。Claude Code、Qoder、CodeBuddy 读取 JSONL 会话文件;pi 读取 JSONL(文件头部原生谱系);Codex 读取 rollout JSONL(用户提问来自 `event_msg` 记录);OpenCode、Mimocode(OpenCode 家族存储)、Hermes 直接(只读)读 SQLite 数据库,内部子会话(subagent 任务、检查点写入者)会被过滤,树里只显示你自己的会话与 fork。Codex 与 OpenCode 家族 CLI 不原生记录 fork 谱系(`--fork` 复制历史但不存父链接),sessiontree 对自己 spawn 的 fork(`f` 键)自行记录谱系并嵌套进树;外部 fork 仍以兄弟节点出现。Hermes 用会话内 `/branch` 原生记录谱系,但没有外部 fork 参数,所以 `f` 键显示提示而不 spawn。写真名改名支持 Qoder、Claude Code、pi(tmux 驱动 `-n` resume;WSL 下 Windows 侧 `claude.exe` 可用)与 Hermes(`sessions rename`,写 harness 标题;Hermes 会话内 display name 若已设置,树里优先显示它)。WSL 下自动读取 Windows 侧的 Claude Code 数据;Windows 形态工作目录映射回 WSL 路径;本机不可达的会话目录仍会列出,但拒绝 spawn,而不是在错误目录启动。macOS 未测试。
+v2 支持 Linux / WSL 上的 Claude Code、Codex、OpenCode、pi、Qoder、Mimocode、Hermes、CodeBuddy 八家 CLI。Claude Code、Qoder、CodeBuddy 读取 JSONL 会话文件;pi 读取 JSONL(文件头部原生谱系);Codex 读取 rollout JSONL(用户提问来自 `event_msg` 记录);OpenCode、Mimocode(OpenCode 家族存储)、Hermes 直接(只读)读 SQLite 数据库,内部子会话(subagent 任务、检查点写入者)会被过滤,树里只显示你自己的会话与 fork。Codex 与 OpenCode 家族 CLI 不原生记录 fork 谱系(`--fork` 复制历史但不存父链接),sessiontree 对自己 spawn 的 fork(`f` 键)自行记录谱系并嵌套进树;外部 fork 仍以兄弟节点出现。Hermes 用会话内 `/branch` 原生记录谱系,但没有外部 fork 参数,所以 `f` 键显示提示而不 spawn。写真名改名支持 Claude Code、pi、Qoder(tmux 驱动 `-n` resume;WSL 下 Windows 侧 `claude.exe` 可用)与 Hermes(`sessions rename`,写 harness 标题;Hermes 会话内 display name 若已设置,树里优先显示它)。WSL 下自动读取 Windows 侧的 Claude Code 数据;Windows 形态工作目录映射回 WSL 路径;本机不可达的会话目录仍会列出,但拒绝 spawn,而不是在错误目录启动。macOS 未测试。
 
 ## 文档
 

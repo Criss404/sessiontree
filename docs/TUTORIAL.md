@@ -20,7 +20,7 @@ sessiontree
 Installed harnesses are auto-detected (a harness counts when its session data exists); the tree opens on the current project for the most recently active harness. You'll see something like:
 
 ```
- sessiontree — my-project [Qoder]
+ sessiontree — my-project [Claude Code]
  ├─ RAG knowledge base          (32 msgs, 2h ago)
  │   ├─ Embedding concepts        (8 msgs, 1h ago)
  │   │   └─ LangGraph vs LangChain ● (5 msgs, just now)
@@ -38,7 +38,7 @@ Installed harnesses are auto-detected (a harness counts when its session data ex
 |---|---|
 | Open a session | highlight it, `Enter` (a soft warning appears before double-entering a live session) |
 | Start a branch | `f` — name it (optional, stored as an alias) or just `Enter` to skip |
-| Rename a node | `r` — alias by default; `↑`/`↓` toggles "write the real name" on Qoder / Claude Code / pi / Hermes |
+| Rename a node | `r` — alias by default; `↑`/`↓` toggles "write the real name" on Claude Code / pi / Qoder / Hermes |
 | Switch project or harness | `p` — Tab-paged picker, one harness per page |
 | Filter the tree | `/` and type (Esc clears) |
 | Archive | `h` archive, `u` unarchive, `v` toggle archived visibility |
@@ -48,7 +48,7 @@ Installed harnesses are auto-detected (a harness counts when its session data ex
 
 ### Real-name rename
 
-For Qoder, Claude Code, and pi the rename dialog can resume the session with the harness's own `-n` flag inside a hidden tmux session; Hermes is renamed via its native `sessions rename`. The harness writes the name itself, success is verified against its storage before your alias is cleared, and on failure nothing changes. Live sessions and unsupported harnesses (OpenCode, Mimocode, CodeBuddy) show the option greyed out with the reason.
+For Claude Code, pi, and Qoder the rename dialog can resume the session with the harness's own `-n` flag inside a hidden tmux session; Hermes is renamed via its native `sessions rename`. The harness writes the name itself, success is verified against its storage before your alias is cleared, and on failure nothing changes. Live sessions and unsupported harnesses (OpenCode, Mimocode, CodeBuddy) show the option greyed out with the reason.
 
 ## The turn browser
 

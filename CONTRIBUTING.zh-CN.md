@@ -47,11 +47,11 @@ python3 -m venv .venv
 - `sessiontree/rename.py` — tmux 驱动的写真名改名
 - `sessiontree/effects.py`、`sessiontree/art.py` — 花瓣与立绘
 - `sessiontree/i18n.py` — zh/en 字符串;新增 UI 文本时两种语言都要加
-- `sessiontree/adapters/` — 每家 harness 一个模块;`base.py` 定义 `HarnessAdapter`,`jsonl_family.py` 是 JSONL 家族共享(Qoder、Claude Code、CodeBuddy、pi)
+- `sessiontree/adapters/` — 每家 harness 一个模块;`base.py` 定义 `HarnessAdapter`,`jsonl_family.py` 是 JSONL 家族共享(Claude Code、pi、Qoder、CodeBuddy)
 
 ## 新增 harness 适配器
 
-1. 从 `sessiontree/adapters/base.py` 开始。存储是 Qoder/Claude Code 形态的 JSONL 就继承 `JsonlFamilyAdapter` 并覆写记录钩子(`_role_of` / `_uid_of` / `_text_of` / `_ts_of`);否则自己写解析(定制 JSONL 参考 `pi.py`,SQLite 参考 `opencode.py`)。
+1. 从 `sessiontree/adapters/base.py` 开始。存储是 Claude Code/Qoder 形态的 JSONL 就继承 `JsonlFamilyAdapter` 并覆写记录钩子(`_role_of` / `_uid_of` / `_text_of` / `_ts_of`);否则自己写解析(定制 JSONL 参考 `pi.py`,SQLite 参考 `opencode.py`)。
 2. 谱系要搞对:`forkedFrom`(或该家存储的原生父字段)决定树;harness 不记录谱系时注册 `supports_fork=False` 语义,交给 sidecar。
 3. 实现 `resolve_project`、`slug_for_cwd`、`binary` 与 spawn 路径(`--resume` / `--fork` 参数)。harness 有改名命令就把 `rename` 接进 `app.py` + `rename.py` 的写真名路径。
 4. 在 `sessiontree/adapters/__init__.py`(`ADAPTERS`)注册。

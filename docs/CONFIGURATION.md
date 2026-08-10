@@ -103,7 +103,7 @@ Adapted harness ids, in canonical (market-share-first) order: `claude`, `codex`,
 
 ### `[agent]`
 
-One-line session summaries in the preview pane: select a session and press `x` to enable its summary — the session's own harness CLI summarizes the injected conversation in one sentence (the copied mainline prefix in fork files is cut automatically); results are cached per session and invalidated by file changes. Sessions are off by default, so browsing never triggers generation; `enabled` is the global master switch (default on, the settings menu overrides it). File-backed harnesses (Qoder, Claude Code, CodeBuddy, pi, Codex) support summaries; SQLite-backed stores (OpenCode, Mimocode, Hermes) skip them. Set `SESSIONTREE_SUMMARIES=0` to disable lazy generation (headless/test use).
+One-line session summaries in the preview pane: select a session and press `x` to enable its summary — the session's own harness CLI summarizes the injected conversation in one sentence (the copied mainline prefix in fork files is cut automatically); results are cached per session and invalidated by file changes. Sessions are off by default, so browsing never triggers generation; `enabled` is the global master switch (default on, the settings menu overrides it). File-backed harnesses (Claude Code, Codex, pi, Qoder, CodeBuddy) support summaries; SQLite-backed stores (OpenCode, Mimocode, Hermes) skip them. Set `SESSIONTREE_SUMMARIES=0` to disable lazy generation (headless/test use).
 
 | Key | Default | Meaning |
 |---|---|---|
