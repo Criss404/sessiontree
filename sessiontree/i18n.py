@@ -163,7 +163,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "key.quit": "Quit",
         "key.help": "Help",
         "key.search": "Search",
-        "key.node_summary": "summary",
+        "key.node_summary": "Summary",
         "key.node_summary.hint": "toggle this session's summary",
         "agent.timeout": "Timed out, cancelled",
         "agent.failed": "(failed rc={rc})",
