@@ -75,6 +75,12 @@ def find(node, key):
     return None
 
 
+def _cwd_ok(args: str, cwd: Path) -> bool:
+    # macOS /tmp is a symlink to /private/tmp: the fake harness records the
+    # physical cwd, so accept the resolved form as well as the literal one
+    return f"cwd={cwd}" in args or f"cwd={cwd.resolve()}" in args
+
+
 async def run_all() -> None:
     a, b, c = setup()
     app = SessionTreeApp(project_dir=PROJ, state=State())
@@ -105,7 +111,7 @@ async def run_all() -> None:
         await pilot.press("y")
         await pilot.pause(0.3)
         args = Path("/tmp/sessiontree-test-args").read_text()
-        assert f"--resume {b}" in args and f"cwd={CWD}" in args
+        assert f"--resume {b}" in args and _cwd_ok(args, CWD)
 
         # fork from inactive parent: no confirm dialog
         na = find(tree.root, "主线RAG")
@@ -681,7 +687,7 @@ async def run_cc() -> None:
         await pilot.press("enter")
         await pilot.pause(0.3)
         args = Path("/tmp/sessiontree-cc-args").read_text()
-        assert "--resume cc-aaaa" in args and f"cwd={CC_CWD}" in args, f"CC spawn 参数错误: {args!r}"
+        assert "--resume cc-aaaa" in args and _cwd_ok(args, CC_CWD), f"CC spawn 参数错误: {args!r}"
 
     # spawn refusal: unresolvable cwd -> no spawn (adapter level, input monkeypatched)
     import builtins
@@ -892,7 +898,7 @@ async def run_opencode() -> None:
         await pilot.press("enter")
         await pilot.pause(0.3)
         args = Path("/tmp/sessiontree-oc-args").read_text()
-        assert "--session oc-root" in args and f"cwd={OC_CWD}" in args, f"OC spawn 参数错误: {args!r}"
+        assert "--session oc-root" in args and _cwd_ok(args, OC_CWD), f"OC spawn 参数错误: {args!r}"
         Path("/tmp/sessiontree-oc-args").write_text("")
         tree.move_cursor(find(tree.root, "OC主线"))
         await pilot.press("f")
@@ -998,7 +1004,7 @@ async def run_mimocode() -> None:
         await pilot.press("enter")
         await pilot.pause(0.3)
         args = Path("/tmp/sessiontree-mm-args").read_text()
-        assert "--session mm-root" in args and f"cwd={MM_CWD}" in args, f"MM spawn 参数错误: {args!r}"
+        assert "--session mm-root" in args and _cwd_ok(args, MM_CWD), f"MM spawn 参数错误: {args!r}"
         Path("/tmp/sessiontree-mm-args").write_text("")
         tree.move_cursor(find(tree.root, "MM主线"))
         await pilot.press("f")
@@ -1160,7 +1166,7 @@ async def run_hermes() -> None:
         await pilot.press("enter")
         await pilot.pause(0.3)
         args = Path("/tmp/sessiontree-hz-args").read_text()
-        assert "--resume hz-root" in args and f"cwd={HZ_CWD}" in args, f"HZ spawn 参数错误: {args!r}"
+        assert "--resume hz-root" in args and _cwd_ok(args, HZ_CWD), f"HZ spawn 参数错误: {args!r}"
     print("HERMES TESTS PASSED")
 
 
@@ -1405,7 +1411,7 @@ async def run_pi() -> None:
         await pilot.press("enter")
         await pilot.pause(0.3)
         args = Path("/tmp/sessiontree-pi-args").read_text()
-        assert "--session pi-root" in args and f"cwd={PI_CWD}" in args, f"pi spawn 参数错误: {args!r}"
+        assert "--session pi-root" in args and _cwd_ok(args, PI_CWD), f"pi spawn 参数错误: {args!r}"
         Path("/tmp/sessiontree-pi-args").write_text("")
         tree.move_cursor(find(tree.root, "我给pi起的名"))
         await pilot.press("f")
