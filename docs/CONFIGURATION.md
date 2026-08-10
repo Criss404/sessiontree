@@ -103,11 +103,11 @@ Adapted harness ids, in canonical (market-share-first) order: `claude`, `codex`,
 
 ### `[agent]`
 
-One-line session summaries in the preview pane: as you move the cursor, the selected session's own harness CLI summarizes the injected conversation in one sentence (the copied mainline prefix in fork files is cut automatically); results are cached per session and invalidated by file changes. File-backed harnesses (Qoder, Claude Code, CodeBuddy, pi, Codex) support summaries; SQLite-backed stores (OpenCode, Mimocode, Hermes) skip them. Set `SESSIONTREE_SUMMARIES=0` to disable lazy generation (headless/test use).
+One-line session summaries in the preview pane: select a session and press `x` to enable its summary — the session's own harness CLI summarizes the injected conversation in one sentence (the copied mainline prefix in fork files is cut automatically); results are cached per session and invalidated by file changes. Sessions are off by default, so browsing never triggers generation; `enabled` is the global master switch (default on, the settings menu overrides it). File-backed harnesses (Qoder, Claude Code, CodeBuddy, pi, Codex) support summaries; SQLite-backed stores (OpenCode, Mimocode, Hermes) skip them. Set `SESSIONTREE_SUMMARIES=0` to disable lazy generation (headless/test use).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `false` | global summary switch, off by default (nothing generates until enabled; the settings menu overrides this, `x` toggles a single session) |
+| `enabled` | `true` | global summary master switch (on by default; per-session `x` still gates generation) |
 | `prompt_template` | `""` | custom one-line summary prompt; empty = the built-in template (follows the UI language) |
 | `timeout` | `120` | seconds before a running summary is cancelled |
 

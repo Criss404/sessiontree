@@ -249,16 +249,50 @@ class JsonlFamilyAdapter(HarnessAdapter):
         return meta is not None and new_name in (meta.custom_title, meta.ai_title)
 
     def preview_user_texts(self, session: SessionMeta, head: int = 3, tail: int = 3, width: int = 120) -> list[str]:
+        texts = self._preview_texts(session)
+        shown = [t[:width] + ("…" if len(t) > width else "") for t in texts]
+        if len(shown) <= head + tail:
+            return shown
+        return shown[:head] + [tr("preview.total", n=len(texts))] + shown[-tail:]
+
+    # cursor-move hot path: cached per file by (mtime, size), so browsing a big
+    # session never re-parses the whole file on every highlight; active sessions
+    # invalidate and pay one light scan (~30 ms on a 22 MB file vs 185 ms full parse)
+    _preview_cache: dict[str, tuple[float, int, list[str]]] = {}
+
+    def _preview_texts(self, session: SessionMeta) -> list[str]:
+        try:
+            st = session.path.stat()
+        except OSError:
+            return []
+        cached = self._preview_cache.get(str(session.path))
+        if cached is not None and cached[0] == st.st_mtime and cached[1] == st.st_size:
+            return cached[2]
+        texts = self._scan_user_texts(session.path)
+        self._preview_cache[str(session.path)] = (st.st_mtime, st.st_size, texts)
+        return texts
+
+    def _looks_like_user_line(self, line: str) -> bool:
+        """Cheap line-level hint for the preview scan; the exact verdict stays
+        with _role_of, so a false positive here only costs one json.loads.
+        Matches both compact JSON (real harness data: "type":"user") and the
+        space-padded variant (test fixtures). Subclasses with a bespoke record
+        shape override this (CodeBuddy: type:"message" + role:"user"; Codex:
+        event_msg + user_message)."""
+        return ('"type":"user"' in line or '"type": "user"' in line
+                or '"role":"user"' in line or '"role": "user"' in line)
+
+    def _scan_user_texts(self, path: Path) -> list[str]:
         texts: list[str] = []
         try:
-            fh = session.path.open("r", encoding="utf-8", errors="replace")
+            fh = path.open("r", encoding="utf-8", errors="replace")
         except OSError:
             return []
         with fh:
             for line in fh:
                 line = line.strip()
-                if not line:
-                    continue
+                if not line or not self._looks_like_user_line(line):
+                    continue  # fast pre-filter: most records are assistant/tool
                 try:
                     rec = json.loads(line)
                 except json.JSONDecodeError:
@@ -268,11 +302,8 @@ class JsonlFamilyAdapter(HarnessAdapter):
                 text = self._clean_user_text(self._text_of(rec))
                 if not text:
                     continue
-                text = " ".join(text.split())
-                texts.append(text[:width] + ("…" if len(text) > width else ""))
-        if len(texts) <= head + tail:
-            return texts
-        return texts[:head] + [tr("preview.total", n=len(texts))] + texts[-tail:]
+                texts.append(" ".join(text.split()))
+        return texts
 
     def user_turns(self, session: SessionMeta) -> list[UserTurn]:
         """All real user turns with full text, matching parse_session_file's count."""

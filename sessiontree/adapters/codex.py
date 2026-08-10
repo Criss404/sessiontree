@@ -61,6 +61,9 @@ class CodexAdapter(JsonlFamilyAdapter):
     def _uid_of(self, rec: dict):
         return None  # user_message carries no id; the family falls back to _lineN
 
+    def _looks_like_user_line(self, line: str) -> bool:
+        return ('"type":"event_msg"' in line or '"type": "event_msg"' in line) and '"user_message"' in line
+
     def _text_of(self, rec: dict) -> str:
         p = self._payload(rec)
         if rec.get("type") == "event_msg" and p.get("type") == "user_message":

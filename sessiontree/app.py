@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from pathlib import Path
 
 from rich.cells import cell_len
@@ -215,6 +216,11 @@ class ProjectScreen(ModalScreen["tuple | None"]):
 
     BINDINGS = [Binding("shift+tab", "prev_harness", "", show=False)]
 
+    # scan results survive across picker instances within a session: keyed by a
+    # (name, mtime, size) snapshot of the project's files, so re-opening p is
+    # instant and an active project (files changing) falls back to a fresh scan
+    _scan_meta: dict[str, tuple[tuple[tuple[str, float, int], ...], list]] = {}
+
     def __init__(self, groups: list, current: tuple | None):
         super().__init__()
         self.groups = groups  # list[(adapter, list[Path])]
@@ -227,9 +233,25 @@ class ProjectScreen(ModalScreen["tuple | None"]):
                     self.active = i
                     break
 
+    @staticmethod
+    def _project_snapshot(project_dir: Path):
+        try:
+            files = sorted(project_dir.glob("*.jsonl"))
+        except OSError:
+            return ()
+        return tuple((f.name, f.stat().st_mtime, f.stat().st_size) for f in files)
+
     def _scan(self, adapter, path):
         """Sessions for a project, or None while the pre-scan is still running."""
-        return self._scan_cache.get((adapter.name, str(path)))
+        cached = self._scan_cache.get((adapter.name, str(path)))
+        if cached is not None:
+            return cached
+        # a previous picker already scanned this project and nothing changed
+        meta = self._scan_meta.get((adapter.name, str(path)))
+        if meta is not None and meta[0] == self._project_snapshot(path):
+            self._scan_cache[(adapter.name, str(path))] = meta[1]
+            return meta[1]
+        return None
 
     def _pre_scan(self) -> None:
         """Scan every project off the UI thread; first Tab per harness used to
@@ -239,12 +261,14 @@ class ProjectScreen(ModalScreen["tuple | None"]):
             for adapter, projects in self.groups:
                 for p in projects:
                     key = (adapter.name, str(p))
-                    if key in self._scan_cache:
+                    if self._scan(adapter, p) is not None:
                         continue
                     try:
-                        self._scan_cache[key] = adapter.scan_project(p)
+                        sessions = adapter.scan_project(p)
                     except Exception:
-                        self._scan_cache[key] = []
+                        sessions = []
+                    self._scan_cache[key] = sessions
+                    self._scan_meta[key] = (self._project_snapshot(p), sessions)
             self.app.call_from_thread(self._rebuild)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -256,7 +280,7 @@ class ProjectScreen(ModalScreen["tuple | None"]):
         self._pre_scan()
         self._rebuild()
 
-    def _rebuild(self) -> None:
+    def _rebuild(self, reset: bool = False) -> None:
         head = Text(tr("project.title"))
         if len(self.groups) > 1:
             head.append("\n" + tr("project.switch") + "\n", style="dim")
@@ -269,26 +293,48 @@ class ProjectScreen(ModalScreen["tuple | None"]):
 
         adapter, projects = self.groups[self.active]
         lv = self.query_one("#proj-list", ListView)
-        lv.clear()
-        cur_index = 0
+        prev_index = lv.index
+        remove_await = lv.clear()
         items = []
-        for j, p in enumerate(projects):
+        for p in projects:
             sessions = self._scan(adapter, p)
             name = adapter.project_display_name(p, sessions or [])
             is_cur = self.current is not None and adapter is self.current[0] and p == self.current[1]
-            if is_cur:
-                cur_index = j  # start the highlight on the current project
             mark = "→ " if is_cur else "  "  # marks the project you're currently in
             count = "…" if sessions is None else f"{len(sessions)} sessions"
             items.append(ListItem(Label(Text(f"{mark}{name}  ({count})")), name=f"{adapter.name}\x1f{p}"))
-        lv.extend(items)
+        await_mount = lv.extend(items)
         lv.focus()
-        self.call_after_refresh(lambda: setattr(lv, "index", cur_index))
+        # open on the FIRST item (the → mark still shows your current project),
+        # unless the user already moved in this list (a background re-scan then
+        # must not yank the highlight back). clear() removes and extend()
+        # mounts asynchronously: setting the index while both are in flight
+        # adds the highlight class to a node that is about to be removed —
+        # wait for BOTH to land, and never clobber a highlight the user moved.
+        first = 0 if items else None
+        target = (first if reset else
+                  prev_index if prev_index is not None and prev_index < len(items) else first)
+
+        def _set_index(_=None) -> None:
+            if lv.index is None or lv.index == prev_index:
+                # null-then-set: a same-value reactive assignment never fires
+                # watch_index, so the highlight class would not be re-applied
+                # to freshly mounted items
+                lv.index = None
+                lv.index = target
+
+        async def _apply_index() -> None:
+            await remove_await
+            await await_mount
+            _set_index()
+
+        self.run_worker(_apply_index())
+        self.call_after_refresh(_set_index)
 
     def cycle_harness(self, direction: int) -> None:
         if len(self.groups) > 1:
             self.active = (self.active + direction) % len(self.groups)
-            self._rebuild()
+            self._rebuild(reset=True)
 
     def action_prev_harness(self) -> None:
         self.cycle_harness(-1)
@@ -581,6 +627,11 @@ def _truncate_path_cells(path: str, limit: int = 44) -> str:
     return "".join(hchars) + "…" + "".join(reversed(tchars))
 
 
+# a failed generation is retried only after this cooldown, so quick cursor
+# sweeps over a broken session don't pay for an infinite retry loop
+_SUMMARY_RETRY_COOLDOWN = 60.0
+
+
 class SessionTreeAppBase(App):
     TITLE = "sessiontree"
     CSS = """
@@ -644,7 +695,7 @@ class SessionTreeAppBase(App):
         self._summary_timer = None
         self._summary_for: str | None = None
         self._summary_proc = None
-        self._summary_failed: set[str] = set()
+        self._summary_failed: dict[str, float] = {}  # session -> failure ts; retried after cooldown
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -1050,7 +1101,7 @@ class SessionTreeAppBase(App):
             # generation, no placeholder — just a clear hint of why
             if not self.summary_globally_on():
                 self._render_preview_off(meta, tr("summary.off_global"))
-            elif self.state.no_summary(meta.session_id):
+            elif not self.state.summary_on(meta.session_id):
                 self._render_preview_off(meta, tr("summary.off_node"))
             else:
                 self._render_preview(meta, None)
@@ -1061,10 +1112,11 @@ class SessionTreeAppBase(App):
             return
         # one-line summary missing: show the placeholder and lazily generate
         # after a short debounce (rapid cursor movement cancels the timer)
-        if self._summary_failed and meta.session_id in self._summary_failed:
-            self._render_preview(meta, None)  # failed state renders its own hint
-        else:
-            self._render_preview(meta, "")
+        failed_ts = self._summary_failed.get(meta.session_id)
+        if failed_ts is not None and time.time() - failed_ts < _SUMMARY_RETRY_COOLDOWN:
+            self._render_preview(meta, "")  # "生成失败" hint; no auto-retry inside the cooldown
+            return
+        self._render_preview(meta, "")
         self._summary_timer = self.set_timer(0.4, lambda: self._start_summary(meta))
 
     def summary_globally_on(self) -> bool:
@@ -1076,10 +1128,10 @@ class SessionTreeAppBase(App):
         return bool(self.config.agent("enabled"))
 
     def _summary_allowed(self, meta: SessionMeta) -> bool:
-        """Generation gate: global on AND this session on AND has content."""
+        """Generation gate: global on AND this session enabled (x) AND has content."""
         if not self.summary_globally_on():
             return False
-        if self.state.no_summary(meta.session_id):
+        if not self.state.summary_on(meta.session_id):
             return False
         if meta.message_count == 0:
             return False
@@ -1089,6 +1141,13 @@ class SessionTreeAppBase(App):
         meta = self._selected()
         if isinstance(meta, SessionMeta):
             self._render_preview_current(meta)
+            # x just enabled this session: kick the same debounced generation
+            # the highlight path uses, without waiting for a cursor move
+            if self._summary_allowed(meta) and self._cached_summary(meta) is None:
+                if self._summary_timer is not None:
+                    self._summary_timer.stop()
+                    self._summary_timer = None
+                self._summary_timer = self.set_timer(0.4, lambda: self._start_summary(meta))
 
     def _render_preview_current(self, meta: SessionMeta) -> None:
         if self._summary_allowed(meta):
@@ -1099,7 +1158,7 @@ class SessionTreeAppBase(App):
                 self._render_preview(meta, "")
         elif not self.summary_globally_on():
             self._render_preview_off(meta, tr("summary.off_global"))
-        elif self.state.no_summary(meta.session_id):
+        elif not self.state.summary_on(meta.session_id):
             self._render_preview_off(meta, tr("summary.off_node"))
         else:
             self._render_preview(meta, None)
@@ -1166,7 +1225,7 @@ class SessionTreeAppBase(App):
             # one generation at a time: kill any in-flight call for another node
             self._cancel_summary_proc()
         self._summary_for = meta.session_id
-        self._summary_failed.discard(meta.session_id)
+        self._summary_failed.pop(meta.session_id, None)
         by_id = {s.session_id: s for s in self._sessions}
         template = str(self.config.agent("prompt_template")) or tr("agent.template")
         timeout = int(self.config.agent("timeout"))
@@ -1197,13 +1256,19 @@ class SessionTreeAppBase(App):
             if self._selected() is not None and self._selected().session_id == meta.session_id:
                 self._render_preview(meta, None)
             return
+        if rc < 0:
+            # killed by _cancel_summary_proc while the user moved on: that's a
+            # cancellation, not a failure — stay silent, the new highlight owns
+            # the preview; retry will happen naturally when re-highlighted
+            self._summary_for = None
+            return
         if rc == 0 and out:
             p = getattr(meta, "path", None)
             if p is not None and Path(p).is_file():
                 summary.save_summary(meta.session_id, [Path(p)], out)
-            self._summary_failed.discard(meta.session_id)
+            self._summary_failed.pop(meta.session_id, None)
         else:
-            self._summary_failed.add(meta.session_id)
+            self._summary_failed[meta.session_id] = time.time()
         if self._selected() is not None and self._selected().session_id == meta.session_id:
             cached = self._cached_summary(meta)
             self._render_preview(meta, cached if cached is not None else "")
@@ -1515,22 +1580,21 @@ class SessionTreeAppBase(App):
         self.push_screen(SettingsScreen(), done)
 
     def action_toggle_node_summary(self) -> None:
-        """x: toggle the SELECTED session's own summary switch."""
+        """x: toggle the SELECTED session's own summary switch (default off)."""
         meta = self._selected()
         if meta is None:
             return
-        off = not self.state.no_summary(meta.session_id)
-        self.state.set_no_summary(meta.session_id, off)
+        on = not self.state.summary_on(meta.session_id)
+        self.state.set_summary_on(meta.session_id, on)
         self._refresh_preview_for_selection()
-        if off and not self.summary_globally_on():
-            self.notify(tr("notify.summary_node", state=tr("settings.summary.off"))
-                        + " · " + tr("summary.off_global"), markup=False)
-        elif not self.summary_globally_on():
-            # global is off: this session is enabled, but nothing generates
+        if on and not self.summary_globally_on():
             self.notify(tr("notify.summary_node", state=tr("settings.summary.on"))
                         + " · " + tr("summary.off_global"), markup=False)
+        elif not self.summary_globally_on():
+            self.notify(tr("notify.summary_node", state=tr("settings.summary.off"))
+                        + " · " + tr("summary.off_global"), markup=False)
         else:
-            self.notify(tr("notify.summary_node", state=tr("settings.summary." + ("off" if off else "on"))),
+            self.notify(tr("notify.summary_node", state=tr("settings.summary." + ("on" if on else "off"))),
                         markup=False)
 
     def action_help(self) -> None:

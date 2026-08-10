@@ -42,6 +42,10 @@ class CodebuddyAdapter(JsonlFamilyAdapter):
     def _uid_of(self, rec: dict):
         return rec.get("id")
 
+    def _looks_like_user_line(self, line: str) -> bool:
+        return (('"type":"message"' in line or '"type": "message"' in line)
+                and ('"role":"user"' in line or '"role": "user"' in line))
+
     def _text_of(self, rec: dict) -> str:
         content = rec.get("content")
         if isinstance(content, str):

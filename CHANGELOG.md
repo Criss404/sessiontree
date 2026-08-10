@@ -2,6 +2,17 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [3.4.0] — 2026-08-07
+
+- **Summaries are opt-in per session** — the two-level switches now match the intended workflow: the settings-menu global switch defaults **on** (a master switch, so `x` always has meaning) and **every session defaults off** — nothing generates while you browse, ever. Press `x` on a session to enable its one-line summary (generation starts right away, cached afterwards); the preview shows a clear "summary off (x enables)" hint for disabled sessions. This is why fast browsing no longer fights generation: moving across sessions triggers nothing unless you explicitly enabled them. State field `no_summary` is replaced by `summary_on` (old entries are cleaned up on write).
+- **Summary output is cleaned before display** — opencode's output leads with ANSI escapes and a `> build · …` progress line, and claude's `-p` emits a `Warning: no stdin data received` line; the first line was picked raw, so the summary looked empty ("✎" with nothing after it). The display pass now strips ANSI escapes and skips progress/warning lines; qoder's plain output is unaffected.
+- **Project picker highlight is reliable** — the list used to open on the current project (so the highlight appeared "from the second item" when yours was second) and a background re-scan could wipe the highlight entirely (single-item pages like pi/mimocode showed nothing, though Enter still worked). The picker now opens on the first item (the `→` mark still flags your current project), and the highlight survives re-scans — the index is re-applied only after the list's remove/mount settle, and a same-value assignment is forced through by null-then-set so the highlight class actually lands on the freshly mounted items. Your moved cursor is never yanked back.
+
+## [3.3.1] — 2026-08-06
+
+- **Browsing and project switching are fast again** — moving the cursor over a large session re-parsed the whole file on every highlight (185 ms on a 22 MB file), and opening the project picker re-scanned every project (~1.2 s) each time. The preview scan now pre-filters by line string and only parses candidate records, cached per file by (mtime, size) — 0.004 ms on cache hit, ~40 ms cold on the biggest files; the picker's pre-scan results are cached by a file snapshot, so re-opening `p` shows session counts instantly and an active project (files changing) falls back to a fresh scan. No visible behavior change.
+- **Summary generation survives fast browsing** — with the cursor no longer sluggish, sweeping across sessions cancelled in-flight generations, and every cancellation was recorded as a failure (a killed CLI returns a negative code), so sessions came back blank or stuck in a fail/retry loop. Cancellations are now silent (re-highlighting regenerates naturally), a failed session shows the failure hint instead of blank space, and retries are rate-limited to once per 60 s per session.
+
 ## [3.3.0] — 2026-08-06
 
 - **Status line shows the full project path and a switch counter** — after several `p` switches the line only showed the last directory name, so it was impossible to tell where you were. The status line now appends the current project's full absolute path (elided in the middle at cell width when too long, keeping the root side and the project name) and a counter (`项目 N` / `project #N`): the N-th project opened in this session. Switching with `p` increments it; the `Esc` back-step (when no filter is active) decrements it.

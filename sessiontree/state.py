@@ -49,16 +49,18 @@ class State:
     def archived(self, session_id: str) -> bool:
         return bool(self._data["sessions"].get(session_id, {}).get("archived"))
 
-    def no_summary(self, session_id: str) -> bool:
-        """Per-session summary toggle: True = this session never summarizes."""
-        return bool(self._data["sessions"].get(session_id, {}).get("no_summary"))
+    def summary_on(self, session_id: str) -> bool:
+        """Per-session summary switch (x): True = this session summarizes.
+        Default is off — nothing generates until the user enables it (v3.4)."""
+        return bool(self._data["sessions"].get(session_id, {}).get("summary_on"))
 
-    def set_no_summary(self, session_id: str, flag: bool) -> None:
+    def set_summary_on(self, session_id: str, flag: bool) -> None:
         entry = self._entry(session_id)
+        entry.pop("no_summary", None)  # legacy field from the v3.2 semantics
         if flag:
-            entry["no_summary"] = True
+            entry["summary_on"] = True
         else:
-            entry.pop("no_summary", None)
+            entry.pop("summary_on", None)
         self.save()
 
     def summary(self) -> str | None:

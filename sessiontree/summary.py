@@ -103,15 +103,20 @@ def _budget_cut(text: str) -> str:
 
 _HEADING_RE = re.compile(r"^#{1,6}\s*")
 _LIST_RE = re.compile(r"^[-*+]\s+")
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+_PROGRESS_RE = re.compile(r"^>\s*")  # CLI progress lines, e.g. opencode's "> build · …"
+_WARNING_RE = re.compile(r"^Warning:")  # claude -p's "no stdin data received" noise
 
 
 def display_text(text: str) -> str:
-    """Light markdown strip for the preview pane: heading markers, list
-    bullets, **bold** and backticks are removed so the raw text reads cleanly.
-    The cache keeps the raw text."""
+    """Light markdown strip for the preview pane: ANSI escapes, progress and
+    warning lines, heading markers, list bullets, **bold** and backticks are
+    removed so the raw text reads cleanly. The cache keeps the raw text."""
     out: list[str] = []
     for line in text.splitlines():
-        s = line.strip()
+        s = _ANSI_RE.sub("", line).strip()
+        if not s or _PROGRESS_RE.match(s) or _WARNING_RE.match(s):
+            continue
         s = _HEADING_RE.sub("", s)
         s = _LIST_RE.sub("", s)
         s = s.replace("**", "").replace("`", "")

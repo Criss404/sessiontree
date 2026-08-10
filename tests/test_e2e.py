@@ -2215,7 +2215,7 @@ async def run_analyze() -> None:
     assert [t.text for t in own] == ["分支自有提问", "分支自有回复"], f"截断后应只剩自有内容: {own}"
 
     try:
-        # 默认全局关(config enabled=false):不生成、预览提示、footer 有 x 键
+        # 两级开关(v3.4):全局默认开(config enabled=true),每会话默认关(x 开启)
         shows = {bd.key: bd.show for bd in SessionTreeApp.BINDINGS}
         assert shows.get("x") is True, "x 键应显示在 footer"
         app = SessionTreeApp(project_dir=AX, state=State())
@@ -2223,36 +2223,40 @@ async def run_analyze() -> None:
             tree = app.query_one("#tree", Tree)
             preview = app.query_one("#preview", _Static)
             await pilot.pause(0.2)
-            await pilot.pause(0.8)  # 防抖窗口内也不得生成(全局关)
-            assert len(calls()) == 0, "默认全局关不应生成"
-            assert "摘要已关闭" in str(preview.render()), "默认关应在预览区提示"
-            # 全局开启后:光标落首节点 → 防抖 0.4s → 懒生成 → 预览区出现一行摘要
-            app.state.set_summary("on")
-            tree.move_cursor(find(tree.root, "分析分支"))
-            await pilot.pause(0.2)
-            tree.move_cursor(find(tree.root, "分析主线"))
+            await pilot.pause(0.8)  # 防抖窗口内也不得生成(会话默认关)
+            assert len(calls()) == 0, "默认(未 x 开启)不应生成"
+            assert "摘要已关闭" in str(preview.render()), "未开启会话应在预览区提示"
+
+            # x 开启当前会话 → 防抖 0.4s → 懒生成 → 预览区出现一行摘要
+            await pilot.press("x")
             await pilot.pause(0.2)
             for _ in range(50):
                 await pilot.pause(0.1)
                 if "ONE-LINE-摘要" in str(preview.render()):
                     break
             pv = str(preview.render())
-            assert "ONE-LINE-摘要" in pv, f"预览区应显示一行摘要: {pv!r}"
+            assert "ONE-LINE-摘要" in pv, f"x 开启后应生成摘要: {pv!r}"
             assert "✎" in pv and "aa-1" in pv, "摘要行应带标记与 session id"
             assert "主线提问" in pv, "原有首尾消息应保留"
             cs = calls()
             assert len(cs) == 1, f"只应生成当前节点: {len(cs)}"
             assert "一句话" in cs[0], "prompt 应要求一句话总结"
 
-            # 移到分支:防抖 + 生成,拷贝前缀剔除
+            # 移到分支(未 x 开启)→ 不生成,预览提示
             tree.move_cursor(find(tree.root, "分析分支"))
+            await pilot.pause(0.6)
+            assert len(calls()) == 1, "未 x 开启的会话不应生成"
+            assert "摘要已关闭" in str(preview.render()), "未开启分支应提示"
+
+            # x 开启分支 → 生成,拷贝前缀剔除
+            await pilot.press("x")
             await pilot.pause(0.2)
             for _ in range(50):
                 await pilot.pause(0.1)
                 if "bb-1" in str(preview.render()) and "ONE-LINE-摘要" in str(preview.render()):
                     break
             cs = calls()
-            assert len(cs) == 2, f"分支也应生成: {len(cs)}"
+            assert len(cs) == 2, f"分支 x 开启后也应生成: {len(cs)}"
             assert "主线提问" not in cs[1] and "分支自有提问" in cs[1], \
                 f"支线 prompt 应剔除拷贝前缀: {cs[1][:160]}"
 
@@ -2262,7 +2266,7 @@ async def run_analyze() -> None:
             assert len(calls()) == 2, "缓存命中不应再调用 CLI"
             assert "ONE-LINE-摘要" in str(preview.render()), "缓存摘要应秒显"
 
-            # 防抖:快速上下移动只生成最终停留的节点(bb 已缓存 → 零新增)
+            # 防抖:快速上下移动只生成最终停留的节点(都已缓存 → 零新增)
             n0 = len(calls())
             for _ in range(5):
                 tree.move_cursor(find(tree.root, "分析分支"))
@@ -2272,7 +2276,7 @@ async def run_analyze() -> None:
             await pilot.pause(1.0)
             assert len(calls()) == n0, f"快速移动不应逐个生成: {len(calls()) - n0}"
 
-            # 失败态:坏 fake + bb 过期 → 预览显示失败提示
+            # 失败态:坏 fake + bb 过期(x 仍开)→ 预览显示失败提示
             FAKE.write_text('#!/bin/sh\necho "boom" >&2\nexit 1\n')
             FAKE.chmod(0o755)
             with (AX / "bb-1.jsonl").open("a", encoding="utf-8") as fh:
@@ -2290,7 +2294,7 @@ async def run_analyze() -> None:
             await pilot.pause(0.2)
             assert len(app.screen_stack) == 1, "a 键应无效果"
 
-            # x 键:切换本会话摘要开关(有缓存 → 关掉不显示,恢复秒开不重新生成)
+            # x 键:关闭 aa 摘要 → 提示;再开 → 缓存秒开不重新生成
             tree.move_cursor(find(tree.root, "分析主线"))
             await pilot.pause(0.3)
             assert "ONE-LINE-摘要" in str(preview.render()), "前置:aa 有缓存摘要"
@@ -2301,9 +2305,9 @@ async def run_analyze() -> None:
             await pilot.press("x")
             await pilot.pause()
             assert "ONE-LINE-摘要" in str(preview.render()), "再按 x 应恢复显示缓存摘要"
-            assert len(calls()) == 2, "恢复显示不应重新生成"
+            assert len(calls()) == 2, "恢复显示不应重新生成(坏 fake 不记日志,2 = aa+bb 正常调用)"
 
-            # 全拷贝 fork 会话(自有 turns 为空)→ 跳过生成、不显示摘要
+            # 全拷贝 fork 会话(自有 turns 为空):x 开启 → 跳过生成、不显示摘要
             cc = "cc-1"
             (AX / f"{cc}.jsonl").write_text("\n".join(json.dumps(r) for r in [
                 user_rec(cc, U_MAIN, "主线提问", forked=U_MAIN),  # 只有主线拷贝
@@ -2315,8 +2319,11 @@ async def run_analyze() -> None:
             await pilot.pause(0.2)
             n0 = len(calls())
             tree.move_cursor(find(tree.root, "空壳会话"))
+            await pilot.pause(0.3)
+            assert "摘要已关闭" in str(preview.render()), "空壳会话未 x 开启应提示"
+            await pilot.press("x")
             await pilot.pause(1.0)
-            assert len(calls()) == n0, "无自有内容不应触发生成"
+            assert len(calls()) == n0, "无自有内容不应触发生成调用"
             assert "ONE-LINE-摘要" not in str(preview.render()), "空会话不应显示摘要"
 
             # 全局关:预览显示全局提示,不显示已有缓存

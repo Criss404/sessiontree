@@ -15,7 +15,7 @@ DEFAULTS: dict = {
     "format": {"node": ""},
     "effects": {"enabled": "auto", "fps": 15, "fall_speed": 4, "density": 0.008, "chars": ["·", "✻"], "color": "grey62", "drift": 1.2},
     "art": {"image": "", "max_width": 0.6, "dim": 1.0, "crop": "full", "fps": 10, "anchor": "bottom-right", "margin": 1, "alpha_min": 40, "shrink": "scale"},
-    "agent": {"enabled": False, "prompt_template": "", "timeout": 120},
+    "agent": {"enabled": True, "prompt_template": "", "timeout": 120},
     "harness": {"enabled": []},
 }
 
@@ -134,10 +134,10 @@ dialog_height = 0.6  # Tab 展开对话记录栏时占屏高比例(0.2-0.9)
 # 命令行位置参数 `sessiontree <harness>` 可临时限定单家,不受此白名单约束。
 
 [agent]
-# 预览区会话一行摘要:enabled = 全局开关(默认关,不自动生成);设置菜单可开全局,x 键可单独开关某个会话。
+# 预览区会话一行摘要:enabled = 全局总开关(默认开);每个会话默认不生成,在树里选中会话按 x 开启后才生成(结果按会话缓存)。
 # prompt_template 留空 = 内置一句话模板(跟随界面语言);自定义时写在这里。
 # timeout = 单次摘要超时秒数(超时自动取消)
-# enabled = false
+# enabled = true
 # prompt_template = ""
 # timeout = 120
 """
