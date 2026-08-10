@@ -2,6 +2,10 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [3.5.0] — 2026-08-11
+
+- **First public release on GitHub** — the version jumps from 3.4.0 to mark the public milestone; no functional changes since 3.4.0. CI (tests on Linux/macOS × Python 3.11-3.13 plus a wheel build & smoke) runs on every push.
+
 ## [3.4.0] — 2026-08-07
 
 - **Summaries are opt-in per session** — the two-level switches now match the intended workflow: the settings-menu global switch defaults **on** (a master switch, so `x` always has meaning) and **every session defaults off** — nothing generates while you browse, ever. Press `x` on a session to enable its one-line summary (generation starts right away, cached afterwards); the preview shows a clear "summary off (x enables)" hint for disabled sessions. This is why fast browsing no longer fights generation: moving across sessions triggers nothing unless you explicitly enabled them. State field `no_summary` is replaced by `summary_on` (old entries are cleaned up on write).
