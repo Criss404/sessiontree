@@ -2,6 +2,10 @@
 
 [English](README.md) | [中文](README.zh-CN.md)
 
+[![CI](https://github.com/Criss404/sessiontree/actions/workflows/ci.yml/badge.svg)](https://github.com/Criss404/sessiontree/actions)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)](pyproject.toml)
+
 Tree view and manager for CLI agent session forks — see your `/branch` lineage like `tree`, and jump straight into any session.
 
 CLI agent harnesses (Qoder, Claude Code, OpenCode) store forked conversations as flat session lists; `/resume` shows an undifferentiated picker. `sessiontree` rebuilds the fork lineage from native session data and gives you a navigable tree:
@@ -16,6 +20,20 @@ CLI agent harnesses (Qoder, Claude Code, OpenCode) store forked conversations as
 ```
 
 ![sessiontree screenshot](docs/images/screenshot.svg)
+
+![sessiontree demo](docs/images/demo.gif)
+
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [Usage](#usage)
+- [Key bindings](#key-bindings)
+- [Theming](#theming)
+- [Environment variables](#environment-variables)
+- [Platform support](#platform-support)
+- [Documentation](#documentation)
+- [License](#license)
 
 ## Features
 
@@ -71,6 +89,28 @@ State (aliases, archive flags) lives in `~/.config/sessiontree/state.json`; over
 
 **Turn browser**: press `Tab` to expand the bottom pane into a scrollable list of every prompt you sent in the highlighted session (full text — AI replies are deliberately excluded; user prompts are the most stable field across agent harnesses). `↑`/`↓` move by turn, `PgUp`/`PgDn`/`Home`/`End` jump, `/` searches your prompts with `n`/`N` cycling matches, Enter resumes the session (harness CLIs offer no way to open positioned at a turn, so it opens at the end), `Tab` collapses. The footer is context-aware: each pane only shows its own keys. Pane height: `[ui] dialog_height` (default 0.6). While the tree shrinks, character art scales down proportionally; set `[art] shrink = "clip"` to keep it full-size with the lower body covered instead.
 
+## Key bindings
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | move through the tree |
+| `←` / `→` | collapse / expand the highlighted branch |
+| `Enter` | resume the highlighted session |
+| `f` | fork a new branch from the highlighted session |
+| `r` | rename (alias by default; real-name write mode where supported) |
+| `Tab` | toggle the turn browser |
+| `/` | filter tree labels (in the turn browser: search your prompts) |
+| `n` / `N` | next / previous match in the turn browser |
+| `g` | full-text search across every session of the workspace |
+| `p` | project picker — every harness, tab-paged |
+| `x` | toggle this session's one-line summary |
+| `s` | settings menu (skins, language, effects, art, palette) |
+| `h` / `u` / `v` | archive / unarchive / toggle the archived view |
+| `?` | full key reference |
+| `Esc` | close a dialog / clear the filter / back-step through projects |
+| `Ctrl+R` | hot-reload `config.toml` + `theme.tcss` |
+| `q` | quit |
+
 ## Theming
 
 Everything visual is customizable. Generate commented templates first:
@@ -78,6 +118,8 @@ Everything visual is customizable. Generate commented templates first:
 ```bash
 sessiontree --init-config    # writes config.toml + theme.tcss (never overwrites)
 ```
+
+![settings menu, sakura skin](docs/images/settings-sakura.svg)
 
 **`config.toml`** — icons, colors, layout numbers, and the node line template:
 

@@ -1,5 +1,9 @@
 [中文](README.zh-CN.md) | [English](README.md)
 
+[![CI](https://github.com/Criss404/sessiontree/actions/workflows/ci.yml/badge.svg)](https://github.com/Criss404/sessiontree/actions)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)](pyproject.toml)
+
 # sessiontree
 
 CLI agent 会话 fork(分叉)树的树形视图与管理器——像 `tree` 一样查看你的 `/branch` 谱系,一键跳进任意会话。
@@ -16,6 +20,20 @@ CLI agent harness(承载 agent 的运行环境/CLI)(Qoder、Claude Code、OpenCo
 ```
 
 ![sessiontree 截图](docs/images/screenshot.svg)
+
+![sessiontree 演示](docs/images/demo.gif)
+
+## 目录
+
+- [功能特性](#功能特性)
+- [安装](#安装)
+- [用法](#用法)
+- [键位速查](#键位速查)
+- [主题定制](#主题定制)
+- [环境变量](#环境变量)
+- [平台支持](#平台支持)
+- [文档](#文档)
+- [许可](#许可)
 
 ## 功能特性
 
@@ -71,6 +89,28 @@ sessiontree --init-config   # 生成带注释的 config.toml + theme.tcss 模板
 
 **对话记录浏览器**:按 `Tab` 把底部面板展开成可滚动列表,显示高亮会话里你发过的每条 prompt 全文(AI 回复有意排除——用户 prompt 是各家 harness 之间最稳定的字段)。`↑`/`↓` 逐条移动,`PgUp`/`PgDn`/`Home`/`End` 跳转,`/` 搜索你的 prompt 并用 `n`/`N` 循环匹配,Enter 恢复会话(harness CLI 无法定位到某条 turn,所以总是从末尾打开),`Tab` 收起。footer 上下文感知:每个面板只显示自己的键。面板高度:`[ui] dialog_height`(默认 0.6)。树被压矮时立绘等比缩小;设 `[art] shrink = "clip"` 可保持原大、下半身被遮挡。
 
+## 键位速查
+
+| 按键 | 作用 |
+|---|---|
+| `↑` / `↓` | 在树中移动 |
+| `←` / `→` | 折叠 / 展开高亮分支 |
+| `Enter` | 恢复高亮会话 |
+| `f` | 从高亮会话分出新分支 |
+| `r` | 改名(默认写别名;支持的 harness 可写真名) |
+| `Tab` | 开关对话记录浏览器 |
+| `/` | 过滤树标签(对话记录浏览器里:搜索你的 prompt) |
+| `n` / `N` | 对话记录浏览器中下一个 / 上一个匹配 |
+| `g` | 全文搜索当前工作区全部会话 |
+| `p` | 项目选择器——全部 harness,按 Tab 分页 |
+| `x` | 开关当前会话的一行摘要 |
+| `s` | 设置菜单(皮肤、语言、特效、立绘、命令面板) |
+| `h` / `u` / `v` | 归档 / 取消归档 / 切换归档视图 |
+| `?` | 完整键位参考 |
+| `Esc` | 关闭弹窗 / 清除过滤 / 回退项目 |
+| `Ctrl+R` | 热重载 `config.toml` + `theme.tcss` |
+| `q` | 退出 |
+
 ## 主题定制
 
 一切视觉均可定制。先生成带注释的模板:
@@ -78,6 +118,8 @@ sessiontree --init-config   # 生成带注释的 config.toml + theme.tcss 模板
 ```bash
 sessiontree --init-config    # 写 config.toml + theme.tcss(绝不覆盖已有文件)
 ```
+
+![设置菜单,sakura 皮肤](docs/images/settings-sakura.svg)
 
 **`config.toml`** — 图标、颜色、布局数字、节点行模板:
 
