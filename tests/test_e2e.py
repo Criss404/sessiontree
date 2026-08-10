@@ -776,8 +776,8 @@ async def run_multi() -> None:
 import sqlite3  # noqa: E402
 
 OC_DB = "/tmp/sessiontree-oc.db"
-OC_CWD = Path("/tmp/sessiontree-oc-cwd")
-OC_CWD2 = Path("/tmp/sessiontree-oc-cwd2")
+OC_CWD = Path("/tmp/sessiontree-oc-cwd").resolve()  # resolved: macOS /tmp -> /private/tmp, matches Path.cwd()
+OC_CWD2 = Path("/tmp/sessiontree-oc-cwd2").resolve()
 FAKE_OC = Path("/tmp/sessiontree-test-bin/fakeopencode")
 
 
@@ -2059,8 +2059,8 @@ async def run_codex() -> None:
     CX = Path("/tmp/sessiontree-codex-root")
     _shutil.rmtree(CX, ignore_errors=True)
     CX.mkdir(parents=True)
-    cwd_a = Path("/tmp/sessiontree-codex-proj-a")
-    cwd_b = Path("/tmp/sessiontree-codex-proj-b")
+    cwd_a = Path("/tmp/sessiontree-codex-proj-a").resolve()  # resolved: macOS /tmp -> /private/tmp, matches Path.cwd()
+    cwd_b = Path("/tmp/sessiontree-codex-proj-b").resolve()
     cwd_a.mkdir(exist_ok=True)
     cwd_b.mkdir(exist_ok=True)
     make_codex_session(CX, "cx-root-1", cwd_a, "2026-08-01T10:00:00.000Z", ["Codex第一问", "Codex第二问"])
