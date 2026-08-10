@@ -565,7 +565,7 @@ async def run_gif() -> None:
 # ---------- Claude Code adapter + multi-harness ----------
 
 CC_PROJ_ROOT = Path("/tmp/sessiontree-cc-proj")
-CC_SLUG = "-" + str(Path("/tmp/sessiontree-cc-cwd").resolve()).replace("/", "-")  # mirrors cc_slug_for_cwd; macOS /tmp -> /private/tmp
+CC_SLUG = str(Path("/tmp/sessiontree-cc-cwd").resolve()).replace("/", "-")  # mirrors cc_slug_for_cwd; macOS /tmp -> /private/tmp
 CC_PROJ = CC_PROJ_ROOT / CC_SLUG
 CC_CWD = Path("/tmp/sessiontree-cc-cwd")
 FAKE_CC = Path("/tmp/sessiontree-test-bin/fakeclaude")
