@@ -1167,6 +1167,35 @@ async def run_hermes() -> None:
         await pilot.pause(0.3)
         args = Path("/tmp/sessiontree-hz-args").read_text()
         assert "--resume hz-root" in args and _cwd_ok(args, HZ_CWD), f"HZ spawn 参数错误: {args!r}"
+
+    # legacy schema without display_name (Termux report) must still scan:
+    # the old SELECT failed, the error was swallowed, and users saw an empty tree
+    legacy_db = "/tmp/sessiontree-hz-legacy.db"
+    for p in (legacy_db, legacy_db + "-wal", legacy_db + "-shm"):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    con = sqlite3.connect(legacy_db)
+    con.execute("CREATE TABLE sessions (id TEXT, parent_session_id TEXT, cwd TEXT,"
+                " title TEXT, started_at REAL, ended_at REAL)")
+    con.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?)",
+                ("hz-legacy", None, str(HZ_CWD), "旧schema", 1.0, 2.0))
+    con.commit()
+    con.close()
+    old_db = os.environ.get("SESSIONTREE_HERMES_DB")
+    os.environ["SESSIONTREE_HERMES_DB"] = legacy_db
+    try:
+        legacy = adapter.scan_project(HZ_CWD)
+        assert {s.session_id for s in legacy} == {"hz-legacy"}, \
+            f"旧 schema 应可扫描: {[s.session_id for s in legacy]}"
+        lroot = legacy[0]
+        assert lroot.custom_title is None and lroot.ai_title == "旧schema"
+    finally:
+        if old_db is None:
+            os.environ.pop("SESSIONTREE_HERMES_DB", None)
+        else:
+            os.environ["SESSIONTREE_HERMES_DB"] = old_db
     print("HERMES TESTS PASSED")
 
 

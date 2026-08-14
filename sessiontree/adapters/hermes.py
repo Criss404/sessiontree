@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -126,9 +127,20 @@ class HermesAdapter(HarnessAdapter):
         if con is None:
             return []
         try:
+            # Hermes builds differ: older schemas have no display_name column
+            # (the SELECT would fail and the swallowed error yielded an empty
+            # tree — reported from a Termux install); probe once and degrade.
+            try:
+                has_display_name = any(
+                    r[1] == "display_name"
+                    for r in con.execute("PRAGMA table_info(sessions)"))
+            except sqlite3.Error:
+                has_display_name = False
+            cols = ("id, parent_session_id, cwd, title, display_name, started_at, ended_at"
+                    if has_display_name else
+                    "id, parent_session_id, cwd, title, started_at, ended_at")
             rows = con.execute(
-                "SELECT id, parent_session_id, cwd, title, display_name, started_at, ended_at "
-                "FROM sessions WHERE cwd=?", (str(project_dir),)).fetchall()
+                f"SELECT {cols} FROM sessions WHERE cwd=?", (str(project_dir),)).fetchall()
             sessions = []
             for row in rows:
                 turns = self._turns(con, row["id"])
@@ -139,14 +151,16 @@ class HermesAdapter(HarnessAdapter):
                     cwd=row["cwd"],
                     forked_from_session=row["parent_session_id"],
                     ai_title=row["title"],
-                    custom_title=row["display_name"],
+                    custom_title=row["display_name"] if has_display_name else None,
                     first_user_text=turns[0].text if turns else None,
                     message_count=len(turns),
                 )
                 meta.mtime = row["ended_at"] or row["started_at"] or 0.0  # epoch seconds
                 sessions.append(meta)
             return sessions
-        except sqlite3.Error:
+        except sqlite3.Error as exc:
+            # never hide a scan failure behind an empty tree
+            print(f"warning: hermes adapter scan failed: {exc}", file=sys.stderr)
             return []
         finally:
             con.close()

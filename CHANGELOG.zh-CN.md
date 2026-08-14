@@ -2,6 +2,10 @@
 
 sessiontree 的所有重要变更。版本号跟随 `pyproject.toml`;`contrib/` 工具包独立版本。
 
+## [3.6.2] — 2026-08-15
+
+- **Hermes 兼容旧 schema** — 适配器 `scan_project` 查询了旧版 Hermes(如 Termux 安装)没有的 `display_name` 列,异常被吞掉后用户只看到空树且无提示。现在通过 `PRAGMA table_info` 探测列——新 schema 行为完全不变(display name 照常映射),旧 schema 优雅降级;扫描失败时向 stderr 打印可见的 `warning: hermes adapter scan failed: …`,不再用空树掩盖错误。
+
 ## [3.6.1] — 2026-08-15
 
 - **主页成为真正的首帧** — 之前树骨架会先闪现零点几秒再被主页盖住(树构建已延迟,但 push 本身等了一帧)。现在主页在挂载期间直接入栈,首个渲染帧就是落地页;树只在选完项目后构建。

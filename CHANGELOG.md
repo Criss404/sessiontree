@@ -2,6 +2,10 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [3.6.2] — 2026-08-15
+
+- **Hermes works on older schemas** — the adapter's `scan_project` queried a `display_name` column that older Hermes builds (e.g. a Termux install) do not have; the error was swallowed and users saw an empty tree with no hint. The column is now probed via `PRAGMA table_info` — new schemas behave exactly as before (display names still map), old schemas degrade gracefully — and a scan failure prints a visible `warning: hermes adapter scan failed: …` to stderr instead of hiding behind an empty tree.
+
 ## [3.6.1] — 2026-08-15
 
 - **Home page is the very first frame** — the tree skeleton used to render for a split second before the home page covered it (tree building was deferred but the push itself waited a frame). The home screen is now pushed during mount, so the first rendered frame is the landing page; the tree is built only after a project is picked.
