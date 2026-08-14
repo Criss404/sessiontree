@@ -12,7 +12,7 @@ from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.css.query import NoMatches
-from textual.screen import ModalScreen
+from textual.screen import ModalScreen, Screen
 from textual.widgets import Footer, Header, Input, Label, ListItem, ListView, Static, Tree
 from textual.widgets.tree import TreeNode
 
@@ -351,6 +351,257 @@ class ProjectScreen(ModalScreen["tuple | None"]):
         self.dismiss(None)
 
 
+# --- home screen: minimal welcome page (startup landing) ---
+
+def truncate_middle(text: str, width: int) -> str:
+    """Elide the middle of a string at cell width, keeping head and tail."""
+    if cell_len(text) <= width:
+        return text
+    keep = width - 1  # room for the ellipsis
+    head = keep * 3 // 4
+    tail = keep - head
+    return text[:head] + "…" + text[-tail:]
+
+
+_LOGO_LINES = [
+'███████╗███████╗███████╗███████╗██╗ ██████╗ ███╗   ██╗████████╗██████╗ ███████╗███████╗',
+'██╔════╝██╔════╝██╔════╝██╔════╝██║██╔═══██╗████╗  ██║╚══██╔══╝██╔══██╗██╔════╝██╔════╝',
+'███████╗█████╗  ███████╗███████╗██║██║   ██║██╔██╗ ██║   ██║   ██████╔╝█████╗  █████╗',
+'╚════██║██╔══╝  ╚════██║╚════██║██║██║   ██║██║╚██╗██║   ██║   ██╔══██╗██╔══╝  ██╔══╝',
+'███████║███████╗███████║███████║██║╚██████╔╝██║ ╚████║   ██║   ██║  ██║███████╗███████╗',
+'╚══════╝╚══════╝╚══════╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚══════╝'
+]
+
+
+class HomeScreen(Screen["tuple | None"]):
+    """Minimal startup welcome page: logo, recent projects, quick keys.
+
+    Selecting a project dismisses with (adapter, path); the App then
+    switches and reloads like the `p` picker.
+    """
+
+    BINDINGS = [
+        Binding("up", "move(-1)", "", show=False),
+        Binding("down", "move(1)", "", show=False),
+        Binding("enter", "select", tr("key.enter")),
+        Binding("g", "open_search", tr("key.search"), show=False),
+        Binding("s", "open_settings", tr("key.settings"), show=False),
+        Binding("question_mark", "help", tr("key.help"), show=False),
+        Binding("q", "quit", "", show=False),
+        Binding("escape", "quit", "", show=False),
+    ]
+
+    def __init__(self, groups: list, current: tuple | None):
+        super().__init__()
+        self.groups = groups  # list[(adapter, list[Path])]
+        self.current = current  # (adapter, Path) | None
+        self._scan_cache: dict = {}  # (harness, path) -> sessions
+        self._projects: list[tuple] = []  # [(adapter, path, name, count, ts)] all, ts desc
+        self._index = 0
+        self._hsel = 0  # 0 = all harnesses, 1..n = groups[i-1]
+        self._item_rows: list[int] = []
+        self._scan_done = False
+
+    def _visible_projects(self) -> list[tuple]:
+        if self._hsel == 0:
+            return self._projects[:5]
+        adapter = self.groups[self._hsel - 1][0]
+        return [r for r in self._projects if r[0] is adapter]
+
+    # ---------- scanning (shares ProjectScreen's class-level snapshot cache) ----------
+
+    def _scan(self, adapter, path):
+        cached = self._scan_cache.get((adapter.name, str(path)))
+        if cached is not None:
+            return cached
+        meta = ProjectScreen._scan_meta.get((adapter.name, str(path)))
+        if meta is not None and meta[0] == ProjectScreen._project_snapshot(path):
+            self._scan_cache[(adapter.name, str(path))] = meta[1]
+            return meta[1]
+        return None
+
+    def _pre_scan(self) -> None:
+        def worker() -> None:
+            for adapter, projects in self.groups:
+                for p in projects:
+                    if self._scan(adapter, p) is not None:
+                        continue
+                    try:
+                        sessions = adapter.scan_project(p)
+                    except Exception:
+                        sessions = []
+                    self._scan_cache[(adapter.name, str(p))] = sessions
+                    ProjectScreen._scan_meta[(adapter.name, str(p))] = (
+                        ProjectScreen._project_snapshot(p), sessions)
+            self._scan_done = True
+            self.app.call_from_thread(self._finish_scan)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_scan(self) -> None:
+        recents = []
+        for adapter, projects in self.groups:
+            for p in projects:
+                sessions = self._scan(adapter, p) or []
+                ts = max((s.last_active for s in sessions), default=0.0)
+                name = adapter.project_display_name(p, sessions)
+                recents.append((adapter, p, name, len(sessions), ts))
+        recents.sort(key=lambda t: t[4], reverse=True)
+        self._projects = recents
+        self._draw()
+
+    # ---------- rendering ----------
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="home-box"):
+            yield Static("", id="home-logo")
+            yield Static("", id="home-sub")
+            yield Static("", id="home-sel")
+            yield Static("", id="home-head")
+            yield _NoScrollWheel(Static("", id="home-body-text"), id="home-body")
+            yield Static("", id="home-keys")
+
+    def on_mount(self) -> None:
+        if self.size.width >= 95:
+            self.query_one("#home-logo", Static).update(self._logo_text())
+        else:
+            # narrow terminals: the 87-col ANSI shadow logo does not fit
+            self.query_one("#home-logo", Static).update(
+                Text("sessiontree", style="bold"))
+        self._draw()
+        self._pre_scan()
+
+    def _logo_text(self) -> Text:
+        """ANSI-shadow wordmark with a cyan brand gradient (distinct from Hermes gold)."""
+        from textual.color import Color
+        stops = [Color.parse(c) for c in ("#9BE8FF", "#00C8E8", "#007A94")]
+        out = Text()
+        for i, line in enumerate(_LOGO_LINES):
+            if i:
+                out.append("\n")
+            out.append(Text(line, style=f"bold {stops[min(i // 2, 2)].hex}"))
+        return out
+
+    def _version(self) -> str:
+        try:
+            import tomllib
+            root = Path(__file__).parent.parent / "pyproject.toml"
+            return tomllib.loads(root.read_text())["project"]["version"]
+        except Exception:
+            pass
+        try:
+            from importlib import metadata
+            return metadata.version("sessiontree")
+        except Exception:
+            return ""
+
+    # brand palette: the home page keeps its own cyan identity, independent of skins
+    _CYAN = "#00C8E8"
+    _CYAN_LIGHT = "#9BE8FF"
+    _CYAN_DARK = "#007A94"
+
+    def _draw(self) -> None:
+        self.query_one("#home-keys", Static).update(
+            Text(tr("home.keys"), style="dim"))
+        sub = Text(f"v{self._version()}", style=f"bold {self._CYAN}")
+        sub.append("  ·  " + tr("home.sub"), style="dim")
+        self.query_one("#home-sub", Static).update(sub)
+        self.query_one("#home-sel", Static).update(
+            self._render_selector() if self._projects else Text(""))
+        head = Text("─" * 76, style="dim")
+        head.append("\n")
+        head.append(Text(tr("home.recent"), style=f"bold {self._CYAN}"))
+        self.query_one("#home-head", Static).update(head)
+        inner = self.query_one("#home-body-text", Static)
+        text = Text()
+        if not self._projects:
+            text.append(Text(tr("home.loading"), style="dim"))
+            inner.update(text)
+            return
+        projects = self._visible_projects()
+        for i, (adapter, path, name, count, ts) in enumerate(projects):
+            is_cur = self.current is not None and adapter is self.current[0] and path == self.current[1]
+            line = Text()
+            if is_cur:
+                line.append("● ", style=self._CYAN)
+            else:
+                line.append("  ")
+            line.append(self._pad_cell(truncate_middle(name, 30), 30))
+            line.append(self._pad_cell(adapter.display_name, 18), style="dim")
+            line.append(self._pad_cell(tr("status.sessions", n=count), 10), style=self._CYAN)
+            line.append(format_age(ts), style="dim")
+            line.append(" " * max(0, 76 - cell_len(str(line))))
+            if i == self._index:
+                line.stylize("reverse")
+            text.append(line)
+            text.append("\n")
+        self._item_rows = list(range(len(projects)))
+        inner.update(text)
+        # content height is only re-laid out after update(); scroll then
+        self.call_after_refresh(self._scroll_to_item)
+
+    def _scroll_to_item(self) -> None:
+        """Cursor walks the 8-line viewport; the list scrolls only once the
+        cursor hits the bottom edge. A short animation keeps it smooth while
+        staying responsive to fast key repeats (long animations restart on
+        every keypress and the scroll falls behind the cursor)."""
+        if not self._item_rows:
+            return
+        body = self.query_one("#home-body", _NoScrollWheel)
+        body.scroll_to(y=max(0, self._index - 7), animate=True, duration=0.12)
+
+    @staticmethod
+    def _pad_cell(s: str, width: int) -> str:
+        return s + " " * max(0, width - cell_len(s))
+
+    def _render_selector(self) -> Text:
+        labels = [tr("home.all")] + [a.display_name for a, _ in self.groups]
+        sel = Text()
+        for i, label in enumerate(labels):
+            if i == self._hsel:
+                sel.append(Text(f"▸ [{label}]", style=f"bold {self._CYAN}"))
+            else:
+                sel.append(Text(f"  [{label}]", style="dim"))
+            sel.append("  ")
+        return sel
+
+    def cycle_harness(self, direction: int = 1) -> None:
+        n = len(self.groups) + 1  # + "all"
+        self._hsel = (self._hsel + direction) % n
+        self._index = 0
+        self._draw()
+        # harness switch snaps back to the top instead of animating
+        self.query_one("#home-body", _NoScrollWheel).scroll_to(y=0, animate=False)
+
+    # ---------- actions ----------
+
+    def action_move(self, direction: int) -> None:
+        n = len(self._visible_projects())
+        if n == 0:
+            return
+        self._index = (self._index + direction) % n
+        self._draw()
+
+    def action_select(self) -> None:
+        projects = self._visible_projects()
+        if not projects:
+            return
+        adapter, path = projects[self._index][0], projects[self._index][1]
+        self.dismiss((adapter, path))
+
+    def action_open_search(self) -> None:
+        self.app.action_open_search()
+
+    def action_open_settings(self) -> None:
+        self.app.action_open_settings()
+
+    def action_help(self) -> None:
+        self.app.action_help()
+
+    def action_quit(self) -> None:
+        self.app.exit()
+
+
 class _SearchInput(Input):
     """Input whose ↑/↓ move the result cursor (and preview), not the text caret."""
 
@@ -367,6 +618,21 @@ class _SearchInput(Input):
 
 class _FocusableScroll(VerticalScroll):
     can_focus = True
+
+
+class _NoScrollWheel(VerticalScroll):
+    """Home-page project list: never focusable (Textual auto-focuses the first
+    focusable widget on mount — if this list grabbed focus, ↑↓/Enter would
+    scroll the list instead of moving the selection cursor), and the wheel is
+    ignored so the view can never desync from the selection index."""
+
+    can_focus = False
+
+    def _on_mouse_scroll_down(self, event) -> None:
+        event.stop()
+
+    def _on_mouse_scroll_up(self, event) -> None:
+        event.stop()
 
 
 class SearchScreen(ModalScreen["SessionMeta | None"]):
@@ -657,11 +923,19 @@ class SessionTreeAppBase(App):
     #search-preview { height: 5; border-top: solid $accent; margin-top: 1; padding: 0 1; }
     #search-preview:focus { border: solid $accent; background: $boost; }
     #search-preview-body { width: 100%; }
-    ConfirmScreen, RenameScreen, ProjectScreen, SettingsScreen, HelpScreen, SearchScreen { align: center middle; }
+    #home-box { align: center middle; width: 100%; height: 100%; }
+    #home-logo { width: auto; margin-top: 1; }
+    #home-sub { width: auto; margin-top: 1; }
+    #home-sel { width: auto; margin-top: 3; }
+    #home-head { width: 76; margin-top: 1; }
+    #home-body { width: 76; height: 8; margin-top: 1; scrollbar-visibility: hidden; }
+    #home-keys { width: auto; margin-top: 3; }
+    ConfirmScreen, RenameScreen, ProjectScreen, SettingsScreen, HelpScreen, SearchScreen, HomeScreen { align: center middle; }
     Tree { padding: 0 1; }
     """
 
-    def __init__(self, project_dir: Path | None, state: State, petal_rng=None, adapter=None, adapters=None):
+    def __init__(self, project_dir: Path | None, state: State, petal_rng=None, adapter=None, adapters=None,
+                 open_home: bool = False):
         self.config = load_config(skin=state.skin())
         css_path = tcss_path()
         super().__init__(
@@ -679,6 +953,7 @@ class SessionTreeAppBase(App):
         self.restart = False
         self.reopen_settings = False
         self.open_settings_on_mount = False
+        self.open_home = open_home
         self.show_archived = False
         self.filter_text = ""
         self._sessions: list[SessionMeta] = []
@@ -720,6 +995,31 @@ class SessionTreeAppBase(App):
         self._warm_search()
         if self.open_settings_on_mount:
             self.call_after_refresh(self.action_open_settings)
+        if self.open_home:
+            self.call_after_refresh(self._open_home)
+
+    def _open_home(self) -> None:
+        """Startup landing page (prototype): pick a project, then the tree loads."""
+        groups = [(a, [p for p in a.list_projects() if not adapter_base.is_scratch_project(p)])
+                  for a in self._adapters]
+        groups = [(a, ps) for a, ps in groups if ps]
+        if not groups:
+            return
+
+        def done(sel: tuple | None) -> None:
+            if sel is None:
+                return
+            adapter, path = sel
+            if adapter is self.adapter and path == self.project_dir:
+                return
+            if self.project_dir is not None:
+                self._project_history.append((self.adapter, self.project_dir))
+            self.adapter = adapter
+            self.project_dir = path
+            self.filter_text = ""
+            self.reload()
+
+        self.push_screen(HomeScreen(groups, (self.adapter, self.project_dir)), done)
 
 
     def _warm_search(self) -> None:
@@ -812,6 +1112,8 @@ class SessionTreeAppBase(App):
         if len(self.screen_stack) > 1:
             if isinstance(self.screen, ProjectScreen):
                 self.screen.cycle_harness(1)  # priority Tab would otherwise be swallowed
+            elif isinstance(self.screen, HomeScreen):
+                self.screen.cycle_harness(1)
             return
         if isinstance(self.focused, Input):
             return

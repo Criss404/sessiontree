@@ -122,7 +122,8 @@ def main(argv: list[str] | None = None) -> int:
 
     reopen = False
     while True:
-        app = build_app_class()(project_dir=project_dir, state=state, adapter=adapter, adapters=adapters)
+        app = build_app_class()(project_dir=project_dir, state=state, adapter=adapter, adapters=adapters,
+                                open_home=True)
         app.open_settings_on_mount = reopen
         app.run()
         if getattr(app, "restart", False):

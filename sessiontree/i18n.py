@@ -150,6 +150,11 @@ _STRINGS: dict[str, dict[str, str]] = {
         "spawn.cwd_unreachable": "该会话的工作目录在本机不可达: {cwd}(拒绝在错误目录启动)",
         "notify.no_fork": "{name} 不支持从外部创建分支",
         "notify.no_fork_hint": "{name} 不支持从外部创建分支——请进入会话后用 {hint} 创建",
+        "home.sub": "跨 harness 的 agent 会话 fork 树管理",
+        "home.recent": "最近项目",
+        "home.all": "全部",
+        "home.loading": "正在扫描会话…",
+        "home.keys": "↑↓ 移动 · Tab 切换 harness · Enter 进入 · g 搜索 · s 设置 · ? 帮助 · q 退出",
     },
     "en": {
         "key.fork": "Fork",
@@ -297,6 +302,11 @@ _STRINGS: dict[str, dict[str, str]] = {
         "spawn.cwd_unreachable": "This session's working directory is unreachable here: {cwd} (refusing to spawn in the wrong place)",
         "notify.no_fork": "{name} does not support forking from outside",
         "notify.no_fork_hint": "{name} does not support forking from outside — run {hint} inside the session instead",
+        "home.sub": "fork lineage tree for CLI agent sessions",
+        "home.recent": "Recent projects",
+        "home.all": "all",
+        "home.loading": "Scanning sessions…",
+        "home.keys": "↑↓ move · Tab switch harness · Enter open · g search · s settings · ? help · q quit",
     },
 }
 
