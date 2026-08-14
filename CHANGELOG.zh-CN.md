@@ -2,6 +2,11 @@
 
 sessiontree 的所有重要变更。版本号跟随 `pyproject.toml`;`contrib/` 工具包独立版本。
 
+## [3.6.0] — 2026-08-15
+
+- **启动主界面** — 启动 `sessiontree` 先进入落地页:品牌青色三档渐变的 ANSI-shadow 大字、版本与标语、harness 选择器(`Tab` 循环全部/单家)与跨 harness 的最近项目(项目名、harness、会话数、最近活跃),列表固定高度——切换 harness 布局永不变,光标逐行移动、长列表到边缘平滑滚动。树内的 `p` 选择器、`g` 搜索等全部功能不受影响。
+- **DeepSeek Harness(dsh)支持** — 新增适配器读取 DeepSeek 官方 agent harness(`~/.dsh`):zstd 压缩 JSONL 会话(流式多帧解码)、`workspace.json` 工作区索引、原生 `parentSession` 谱系(分支直接还原进树)、`session/title` 标题、subagent 过滤与崩溃容错(孤儿轮次)。选择器在 Qoder 之后显示 `[DeepSeek]`。spawn(`dsh --profile tui --resume`)已通用接线,待 CLI 形态稳定;`SESSIONTREE_DEEPSEEK_HOME` / `SESSIONTREE_DEEPSEEK_BIN` 可覆盖路径。新增 `zstandard` 依赖。
+
 ## [3.5.0] — 2026-08-11
 
 - **首次公开发布** — 版本号从 3.4.0 跳到 3.5.0 标记公开里程碑;自 3.4.0 起无功能变化。CI(Linux/macOS × Python 3.11-3.13 测试 + wheel 构建冒烟)每次推送自动运行。

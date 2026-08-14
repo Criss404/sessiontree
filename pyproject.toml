@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sessiontree"
-version = "3.5.0"
+version = "3.6.0"
 description = "Tree view and manager for CLI agent session forks (Claude Code, Codex, OpenCode, and more)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,7 +20,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
 ]
-dependencies = ["textual>=0.80", "pillow>=10"]
+dependencies = ["textual>=0.80", "pillow>=10", "zstandard>=0.22"]
 
 [project.scripts]
 sessiontree = "sessiontree.cli:main"

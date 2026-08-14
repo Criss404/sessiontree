@@ -9,6 +9,7 @@ from .base import HarnessAdapter
 from .claude_code import ClaudeCodeAdapter
 from .codebuddy import CodebuddyAdapter
 from .codex import CodexAdapter
+from .deepseek import DeepSeekAdapter
 from .hermes import HermesAdapter
 from .mimocode import MimocodeAdapter
 from .opencode import OpenCodeAdapter
@@ -21,6 +22,7 @@ ADAPTERS: dict[str, HarnessAdapter] = {
     "opencode": OpenCodeAdapter(),
     "pi": PiAdapter(),
     "qoder": QoderAdapter(),
+    "deepseek": DeepSeekAdapter(),
     "mimocode": MimocodeAdapter(),
     "hermes": HermesAdapter(),
     "codebuddy": CodebuddyAdapter(),

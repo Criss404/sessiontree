@@ -2,6 +2,11 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [3.6.0] — 2026-08-15
+
+- **Home screen on startup** — launching `sessiontree` now opens a landing page first: an ANSI-shadow wordmark in the brand cyan (three-stop gradient), the version and tagline, a harness selector (`Tab` cycles all/individual harnesses) and the recent projects across harnesses (project, harness, session count, last activity) in a fixed-height list — switching harness never changes the layout, and the cursor walks the list with smooth scroll-on-edge for long lists. The `p` picker, `g` search and every other key keep working from the tree.
+- **DeepSeek Harness (dsh) support** — a new adapter reads DeepSeek's official agent harness (`~/.dsh`): zstd-compressed JSONL sessions (multi-frame streaming decode), workspaces from `workspace.json`, native `parentSession` lineage so forks restore directly into the tree, `session/title` headings, subagent filtering and crash-tolerant parsing (orphaned turns). The picker shows `[DeepSeek]` in canonical order after Qoder. Spawn (`dsh --profile tui --resume`) is wired generically and awaits the CLI form stabilizing; `SESSIONTREE_DEEPSEEK_HOME` / `SESSIONTREE_DEEPSEEK_BIN` override paths. New `zstandard` dependency.
+
 ## [3.5.0] — 2026-08-11
 
 - **First public release on GitHub** — the version jumps from 3.4.0 to mark the public milestone; no functional changes since 3.4.0. CI (tests on Linux/macOS × Python 3.11-3.13 plus a wheel build & smoke) runs on every push.

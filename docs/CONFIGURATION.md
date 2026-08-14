@@ -99,7 +99,7 @@ image = "~/Pictures/miku.png"
 |---|---|---|
 | `enabled` | `[]` | whitelist of harness ids; empty/absent = auto-detect all adapted harnesses with data on this machine |
 
-Adapted harness ids, in canonical (market-share-first) order: `claude`, `codex`, `opencode`, `pi`, `qoder`, `mimocode`, `hermes`, `codebuddy`. The positional argument (`sessiontree <harness>`) overrides the whitelist for that run.
+Adapted harness ids, in canonical (market-share-first) order: `claude`, `codex`, `opencode`, `pi`, `qoder`, `deepseek`, `mimocode`, `hermes`, `codebuddy`. The positional argument (`sessiontree <harness>`) overrides the whitelist for that run.
 
 ### `[agent]`
 
@@ -139,6 +139,8 @@ Switching skins inside the TUI (`s` menu) remembers the choice in `state.json`, 
 | `SESSIONTREE_PI_SESSIONS` | pi sessions directory | `~/.pi/agent/sessions` |
 | `SESSIONTREE_QODER_BIN` | Qoder binary (spawn / rename) | `qodercli` on PATH |
 | `SESSIONTREE_QODER_PROJECTS` | Qoder projects root | `~/.qoder/projects` |
+| `SESSIONTREE_DEEPSEEK_HOME` | dsh home (sessions + workspace index) | `~/.dsh` |
+| `SESSIONTREE_DEEPSEEK_BIN` | dsh binary (spawn) | `dsh` on PATH |
 | `SESSIONTREE_MIMOCODE_BIN` | Mimocode binary | `mimocode` on PATH |
 | `SESSIONTREE_MIMOCODE_DB` | Mimocode database | `~/.local/share/mimocode/mimocode.db` |
 | `SESSIONTREE_HERMES_BIN` | Hermes binary | `hermes` on PATH |
@@ -154,7 +156,7 @@ sessiontree [harness] [options]
 
 | Flag | Meaning |
 |---|---|
-| `harness` (positional) | limit to one harness: `claude`, `codex`, `opencode`, `pi`, `qoder`, `mimocode`, `hermes`, `codebuddy` |
+| `harness` (positional) | limit to one harness: `claude`, `codex`, `opencode`, `pi`, `qoder`, `deepseek`, `mimocode`, `hermes`, `codebuddy` |
 | `--project SLUG` | open a specific project slug within the selected harness (default: current directory); unknown slugs error out |
 | `--print` | print a text tree and exit (non-interactive) |
 | `--all` | include archived sessions |

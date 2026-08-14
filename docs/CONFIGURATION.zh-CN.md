@@ -99,7 +99,7 @@ image = "~/Pictures/miku.png"
 |---|---|---|
 | `enabled` | `[]` | harness id 白名单;空/缺省 = 自动探测所有已适配且本机有数据的 harness |
 
-已适配 id(按市场占有率排序的规范顺序):`claude`、`codex`、`opencode`、`pi`、`qoder`、`mimocode`、`hermes`、`codebuddy`。命令行位置参数(`sessiontree <harness>`)可覆盖白名单(仅本次运行)。
+已适配 id(按市场占有率排序的规范顺序):`claude`、`codex`、`opencode`、`pi`、`qoder`、`deepseek`、`mimocode`、`hermes`、`codebuddy`。命令行位置参数(`sessiontree <harness>`)可覆盖白名单(仅本次运行)。
 
 ### `[agent]`
 
@@ -139,6 +139,8 @@ TUI 内切换皮肤(`s` 菜单)会把选择记进 `state.json`,优先于 `[ui] s
 | `SESSIONTREE_PI_SESSIONS` | pi sessions 目录 | `~/.pi/agent/sessions` |
 | `SESSIONTREE_QODER_BIN` | Qoder 二进制(spawn/改名) | `PATH` 里的 `qodercli` |
 | `SESSIONTREE_QODER_PROJECTS` | Qoder 项目根 | `~/.qoder/projects` |
+| `SESSIONTREE_DEEPSEEK_HOME` | dsh 主目录(会话 + 工作区索引) | `~/.dsh` |
+| `SESSIONTREE_DEEPSEEK_BIN` | dsh 二进制(spawn) | `PATH` 里的 `dsh` |
 | `SESSIONTREE_MIMOCODE_BIN` | Mimocode 二进制 | `PATH` 里的 `mimocode` |
 | `SESSIONTREE_MIMOCODE_DB` | Mimocode 数据库 | `~/.local/share/mimocode/mimocode.db` |
 | `SESSIONTREE_HERMES_BIN` | Hermes 二进制 | `PATH` 里的 `hermes` |
@@ -154,7 +156,7 @@ sessiontree [harness] [options]
 
 | 旗标 | 含义 |
 |---|---|
-| `harness`(位置参数) | 限定单家:`claude`、`codex`、`opencode`、`pi`、`qoder`、`mimocode`、`hermes`、`codebuddy` |
+| `harness`(位置参数) | 限定单家:`claude`、`codex`、`opencode`、`pi`、`qoder`、`deepseek`、`mimocode`、`hermes`、`codebuddy` |
 | `--project SLUG` | 打开所选 harness 内的指定项目 slug(默认:当前目录);未知 slug 报错退出 |
 | `--print` | 打印文本树后退出(非交互) |
 | `--all` | 包含已归档会话 |

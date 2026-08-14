@@ -2354,6 +2354,117 @@ def tr_probe(scr) -> bool:
     return scr.title_text == _tr("fork.name.title")
 
 
+async def run_deepseek() -> None:
+    import shutil
+    import zstandard
+
+    from sessiontree.adapters import get_adapter
+    from sessiontree.tree import build_forest
+
+    DSH = Path("/tmp/sessiontree-test-dsh")
+    PROJ_DSH = Path("/tmp/sessiontree-dsh-proj")
+    shutil.rmtree(DSH, ignore_errors=True)
+    slug = "-tmp-sessiontree-dsh-proj-"
+    for sid in ("session-aaaa", "session-bbbb", "session-cccc", "session-dddd"):
+        (DSH / "sessions" / slug / sid).mkdir(parents=True)
+    (DSH / "storages").mkdir(parents=True)
+    (DSH / "storages" / "workspace.json").write_text(json.dumps({
+        "tables": {"workspaces": {"w1": {
+            "path": str(PROJ_DSH), "title": "dsh-proj",
+            "sessionIds": ["session-aaaa", "session-bbbb", "session-cccc", "session-dddd"],
+            "archivedSessionIds": [],
+        }}},
+    }))
+    old_home = os.environ.get("SESSIONTREE_DEEPSEEK_HOME")
+    os.environ["SESSIONTREE_DEEPSEEK_HOME"] = str(DSH)
+
+    def write_session(sid, parent=None, title=None, subagent=False):
+        header = {"type": "session", "version": 0, "id": sid, "createdAt": 1,
+                  "cwd": str(PROJ_DSH)}
+        if parent:
+            header["parentSession"] = parent
+        if subagent:
+            header["origin"] = "subagent"
+        recs = [header,
+                {"type": "agent/inbox/spliced", "seq": 0, "time": 1000,
+                 "data": {"inserted": [{"role": "user",
+                                        "content": [{"type": "text", "text": f"{sid} 的问题"}],
+                                        "source": {"kind": "user"}}]}},
+                {"type": "user/message", "seq": 1, "time": 1500,
+                 "data": {"content": [{"type": "text", "text": f"{sid} 第二条"}]}}]
+        if title:
+            recs.append({"type": "session/title", "seq": 2, "time": 2000,
+                         "data": {"title": title}})
+        raw = "\n".join(json.dumps(r) for r in recs).encode()
+        comp = zstandard.ZstdCompressor()
+        with (DSH / "sessions" / slug / sid / "session.jsonl.zstd").open("wb") as f:
+            f.write(comp.compress(raw))
+            f.write(comp.compress(b""))  # dsh appends frames; multi-frame must decode
+
+    write_session("session-aaaa", title="主线标题")
+    write_session("session-bbbb", parent="session-aaaa", title="分支标题")
+    write_session("session-cccc", title="另一主线")
+    write_session("session-dddd", title="子agent", subagent=True)
+
+    d = get_adapter("deepseek")
+    try:
+        assert d.is_available()
+        projs = d.list_projects()
+        assert projs == [PROJ_DSH], f"项目列表错误: {projs}"
+        sessions = d.scan_project(PROJ_DSH)
+        by_id = {s.session_id: s for s in sessions}
+        assert len(sessions) == 3, f"subagent 应被过滤,实际 {len(sessions)}"
+        assert by_id["session-aaaa"].ai_title == "主线标题"
+        assert by_id["session-bbbb"].forked_from_session == "session-aaaa", "parentSession 应还原 fork"
+        assert by_id["session-bbbb"].message_count == 2
+        turns = d.user_turns(by_id["session-aaaa"])
+        assert len(turns) == 2 and turns[0].text == "session-aaaa 的问题", turns
+        forest = build_forest(sessions, State())
+        assert len(forest) == 2, "应 2 根(主+分支挂主线)"
+        ids = {s.session_id: s for s in forest}
+        assert "session-bbbb" in {c.session_id for c in ids["session-aaaa"].children}, "分支应挂主线下"
+    finally:
+        if old_home is None:
+            os.environ.pop("SESSIONTREE_DEEPSEEK_HOME", None)
+        else:
+            os.environ["SESSIONTREE_DEEPSEEK_HOME"] = old_home
+    print("DEEPSEEK TESTS PASSED")
+
+
+async def run_home() -> None:
+    from sessiontree.app import HomeScreen
+
+    a, b, c = setup()
+    os.environ["SESSIONTREE_QODER_PROJECTS"] = str(PROJ_ROOT)  # earlier groups pollute this
+    app = SessionTreeApp(project_dir=PROJ, state=State(), open_home=True)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        assert isinstance(app.screen, HomeScreen), "open_home=True 应进入主界面"
+        home = app.screen
+        # 预扫描完成后最近项目列表就绪
+        await pilot.pause(0.5)
+        assert home._scan_done, "预扫描应完成"
+        assert len(home._projects) == 1, "应有 1 个项目"
+        assert len(home._visible_projects()) == 1, "全部模式应显示该项目"
+        # Tab 循环 harness 选择器(全部 → qoder → 全部)
+        await pilot.press("tab")
+        await pilot.pause()
+        assert home._hsel == 1, "Tab 应切到 qoder"
+        assert len(home._visible_projects()) == 1, "qoder 模式下应有 1 个项目"
+        await pilot.press("tab")
+        await pilot.pause()
+        assert home._hsel == 0, "Tab 应循环回全部"
+        # 移动 + Enter 进入项目:回主界面,树可用
+        await pilot.press("down")
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        assert not isinstance(app.screen, HomeScreen), "Enter 应离开主界面"
+        tree = app.query_one("#tree", Tree)
+        assert len(tree.root.children) == 2, "树应已构建"
+    print("HOME TESTS PASSED")
+
+
 if __name__ == "__main__":
     asyncio.run(run_all())
     asyncio.run(run_petals())
@@ -2374,3 +2485,5 @@ if __name__ == "__main__":
     asyncio.run(run_search())
     asyncio.run(run_codex())
     asyncio.run(run_analyze())
+    asyncio.run(run_deepseek())
+    asyncio.run(run_home())
