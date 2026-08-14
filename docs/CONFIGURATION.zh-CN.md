@@ -43,7 +43,7 @@ sessiontree --init-config    # 写 config.toml + theme.tcss(绝不覆盖已有�
 
 | 键 | 默认 | 含义 |
 |---|---|---|
-| `skin` | `"default"` | 皮肤:`default` / `sakura` / `penguin` / `sailor`(见"皮肤") |
+| `skin` | `"default"` | 皮肤:`default` / `sakura` / `penguin` / `sailor` / `cyan`(见"皮肤") |
 | `preview_lines` | `3` | 预览面板顶部/底部各显示几条消息 |
 | `label_max` | `60` | 节点标签截断长度 |
 | `active_window` | `120` | 活跃会话判定窗口(距上次写入的秒数) |
@@ -62,7 +62,7 @@ sessiontree --init-config    # 写 config.toml + theme.tcss(绝不覆盖已有�
 
 | 键 | 默认 | 含义 |
 |---|---|---|
-| `enabled` | `"auto"` | `auto` = 跟随皮肤(sakura/penguin/sailor 开,default 关);`"on"`/`"off"` 强制 |
+| `enabled` | `"auto"` | `auto` = 跟随皮肤(sakura/penguin/sailor/cyan 开,default 关);`"on"`/`"off"` 强制 |
 | `fps` | `15` | 刷新帧率;只影响平滑度(慢终端/SSH 下调低) |
 | `fall_speed` | `4` | 下落速度(行/秒),与 fps 无关 |
 | `density` | `0.008` | 花瓣数 ≈ 树区格数 × density |

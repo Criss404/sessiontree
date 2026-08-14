@@ -942,6 +942,22 @@ class SessionTreeAppBase(App):
             css_path=str(css_path) if css_path.is_file() else None,
             ansi_color=bool(self.config.ui("transparent")),
         )
+        # the cyan skin's theme is custom (brand-aligned with the home page),
+        # not one of Textual's built-ins, so register it before selecting
+        from textual.theme import Theme
+        self.register_theme(Theme(
+            name="sessiontree-cyan",
+            primary="#00C8E8",
+            secondary="#007A94",
+            accent="#00C8E8",
+            foreground="#E6F7FB",
+            background="#0D1B21",
+            surface="#13262E",
+            panel="#162B34",
+            error="#E5534B",
+            success="#3DDC97",
+            warning="#E5C07B",
+        ))
         self.adapter = adapter or get_adapter("qoder")
         self._adapters = adapters or [self.adapter]
         self._search_index = PromptIndex(self.adapter)
@@ -985,6 +1001,14 @@ class SessionTreeAppBase(App):
     def on_mount(self) -> None:
         if self.config.error:
             self.notify(self.config.error, severity="warning", timeout=8, markup=False)
+        if self.open_home:
+            # push immediately (not via call_after_refresh): the first
+            # rendered frame must be the home page, never the tree skeleton
+            self._warm_search()
+            self._open_home()
+            if self.open_settings_on_mount:
+                self.call_after_refresh(self.action_open_settings)
+            return
         if self.project_dir is None:
             projects = self.adapter.list_projects()
             if projects:
@@ -995,8 +1019,6 @@ class SessionTreeAppBase(App):
         self._warm_search()
         if self.open_settings_on_mount:
             self.call_after_refresh(self.action_open_settings)
-        if self.open_home:
-            self.call_after_refresh(self._open_home)
 
     def _open_home(self) -> None:
         """Startup landing page (prototype): pick a project, then the tree loads."""
@@ -1010,14 +1032,16 @@ class SessionTreeAppBase(App):
             if sel is None:
                 return
             adapter, path = sel
-            if adapter is self.adapter and path == self.project_dir:
-                return
-            if self.project_dir is not None:
-                self._project_history.append((self.adapter, self.project_dir))
-            self.adapter = adapter
-            self.project_dir = path
+            if not (adapter is self.adapter and path == self.project_dir):
+                if self.project_dir is not None:
+                    self._project_history.append((self.adapter, self.project_dir))
+                self.adapter = adapter
+                self.project_dir = path
+            # the tree is built here, not in on_mount, when the home page runs
             self.filter_text = ""
             self.reload()
+            self._setup_effects()
+            self._setup_art()
 
         self.push_screen(HomeScreen(groups, (self.adapter, self.project_dir)), done)
 

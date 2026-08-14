@@ -135,9 +135,9 @@ transparent = true           # ANSI 模式:终端背景图透出
 node = "{label}{marks} ({count}, {age})"   # 自由排列或删减字段
 ```
 
-**皮肤与语言** — 按 `s` 打开设置菜单:`←`/`→` 原地改值。皮肤(`default` → `sakura` 🌸 → `penguin` 🐧 → `sailor` ⚓,每个映射一整套 Textual 主题,弹窗也会换肤)与特效开关即时生效;UI 语言(中文 / English)按 Enter 或 `[ OK ]` 行生效;`[ Back ]`/Esc 只关闭。所有选择记在 `state.json`。启动皮肤用 `[ui] skin = "sakura"`。你在 `[icons]`/`[colors]` 显式写的键永远优先于皮肤。
+**皮肤与语言** — 按 `s` 打开设置菜单:`←`/`→` 原地改值。皮肤(`default` → `sakura` 🌸 → `penguin` 🐧 → `sailor` ⚓ → `cyan` 💧,每个映射一整套 Textual 主题,弹窗也会换肤)与特效开关即时生效;UI 语言(中文 / English)按 Enter 或 `[ OK ]` 行生效;`[ Back ]`/Esc 只关闭。所有选择记在 `state.json`。启动皮肤用 `[ui] skin = "sakura"`。你在 `[icons]`/`[colors]` 显式写的键永远优先于皮肤。
 
-**背景特效** — 花瓣只渲染进树区空白格(文字永不被遮挡;花瓣"飘过"标签时那一帧直接消失)。`auto` 跟随皮肤:`sakura`(粉 `、·❀✿`)、`penguin`(雪 `·❄❆✻`)、`sailor`(星屑 `·✦✧˚`)开,`default` 关(强制开启时有一套中性灰 `·✻`)。设置菜单里实时切换,或配置:
+**背景特效** — 花瓣只渲染进树区空白格(文字永不被遮挡;花瓣"飘过"标签时那一帧直接消失)。`auto` 跟随皮肤:`sakura`(粉 `、·❀✿`)、`penguin`(雪 `·❄❆✻`)、`sailor`(星屑 `·✦✧˚`)、`cyan`(冰 `·✧˚❋`)开,`default` 关(强制开启时有一套中性灰 `·✻`)。设置菜单里实时切换,或配置:
 
 ```toml
 [effects]

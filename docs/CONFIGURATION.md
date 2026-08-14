@@ -43,7 +43,7 @@ Values accept Textual/rich color names or hex, e.g. `"red"`, `"#ff79c6"`, `"bold
 
 | Key | Default | Meaning |
 |---|---|---|
-| `skin` | `"default"` | skin: `default` / `sakura` / `penguin` / `sailor` (see Skins) |
+| `skin` | `"default"` | skin: `default` / `sakura` / `penguin` / `sailor` / `cyan` (see Skins) |
 | `preview_lines` | `3` | preview-pane lines shown at top/bottom of the message list |
 | `label_max` | `60` | node label truncation length |
 | `active_window` | `120` | active-session detection window (seconds since last write) |
@@ -62,7 +62,7 @@ Falling-petal background effect, rendered only into blank cells — text is neve
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `"auto"` | `auto` = follow the skin (sakura/penguin/sailor on, default off); `"on"` / `"off"` force |
+| `enabled` | `"auto"` | `auto` = follow the skin (sakura/penguin/sailor/cyan on, default off); `"on"` / `"off"` force |
 | `fps` | `15` | refresh rate; only affects smoothness (lower on slow terminals/SSH) |
 | `fall_speed` | `4` | fall speed (rows/second), independent of fps |
 | `density` | `0.008` | petal count ≈ tree cells × density |

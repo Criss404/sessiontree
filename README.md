@@ -135,9 +135,9 @@ transparent = true           # ANSI mode: your terminal background image shows t
 node = "{label}{marks} ({count}, {age})"   # reorder or drop fields freely
 ```
 
-**Skins & language** — press `s` for the settings menu: `←`/`→` changes values in place. Skins (`default` → `sakura` 🌸 → `penguin` 🐧 → `sailor` ⚓, each mapped to a full Textual theme so dialogs restyle too) and the effects toggle apply instantly; the UI language (中文 / English) is applied with Enter or the `[ OK ]` row; `[ Back ]`/Esc just closes. All choices are remembered in `state.json`. Set the startup skin with `[ui] skin = "sakura"`. Keys you set explicitly in `[icons]`/`[colors]` always win over the skin.
+**Skins & language** — press `s` for the settings menu: `←`/`→` changes values in place. Skins (`default` → `sakura` 🌸 → `penguin` 🐧 → `sailor` ⚓ → `cyan` 💧, each mapped to a full Textual theme so dialogs restyle too) and the effects toggle apply instantly; the UI language (中文 / English) is applied with Enter or the `[ OK ]` row; `[ Back ]`/Esc just closes. All choices are remembered in `state.json`. Set the startup skin with `[ui] skin = "sakura"`. Keys you set explicitly in `[icons]`/`[colors]` always win over the skin.
 
-**Background effects** — falling petals rendered only into blank cells of the tree (text is never covered; a petal passing "behind" a label simply disappears for that frame). `auto` follows the skin: on for `sakura` (pink `、 · ❀ ✿`), `penguin` (snow `· ❄ ❆ ✻`) and `sailor` (stardust `· ✦ ✧ ˚`), off for `default` (which has a neutral grey `· ✻` set for when you force it on). Toggle it live in the settings menu, or configure:
+**Background effects** — falling petals rendered only into blank cells of the tree (text is never covered; a petal passing "behind" a label simply disappears for that frame). `auto` follows the skin: on for `sakura` (pink `、 · ❀ ✿`), `penguin` (snow `· ❄ ❆ ✻`), `sailor` (stardust `· ✦ ✧ ˚`) and `cyan` (ice `· ✧ ˚ ❋`), off for `default` (which has a neutral grey `· ✻` set for when you force it on). Toggle it live in the settings menu, or configure:
 
 ```toml
 [effects]

@@ -60,6 +60,19 @@ SKINS: dict[str, dict] = {
         "effects": {"chars": ["·", "✦", "✧", "˚"], "color": "#c0caf5"},
         "art": {"image": str(Path(__file__).parent / "assets" / "sailor.png"), "margin": 8},
     },
+    # 青色皮肤:与启动主页的品牌青色一致(主题 sessiontree-cyan 在 app.py 注册)
+    "cyan": {
+        "theme": "sessiontree-cyan",
+        "effects_auto": True,
+        "icons": {"active": "❋", "orphan": "✧断链", "archived": "✎"},
+        "colors": {
+            "active": "#00c8e8",
+            "orphan": "#7fd0e8",
+            "archived": "grey58",
+            "meta": "#5c9aa8",
+        },
+        "effects": {"chars": ["·", "✧", "˚", "❋"], "color": "#7fe8ff"},
+    },
 }
 
 SKIN_ORDER = list(SKINS)

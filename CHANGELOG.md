@@ -2,6 +2,11 @@
 
 All notable changes to sessiontree. Versions follow `pyproject.toml`; the `contrib/` toolkit is versioned independently.
 
+## [3.6.1] — 2026-08-15
+
+- **Home page is the very first frame** — the tree skeleton used to render for a split second before the home page covered it (tree building was deferred but the push itself waited a frame). The home screen is now pushed during mount, so the first rendered frame is the landing page; the tree is built only after a project is picked.
+- **New `cyan` skin** — a brand-aligned skin (custom `sessiontree-cyan` theme: deep teal background, cyan `#00c8e8` accent) that matches the home page's color identity; pick it in the settings menu (after `sailor`).
+
 ## [3.6.0] — 2026-08-15
 
 - **Home screen on startup** — launching `sessiontree` now opens a landing page first: an ANSI-shadow wordmark in the brand cyan (three-stop gradient), the version and tagline, a harness selector (`Tab` cycles all/individual harnesses) and the recent projects across harnesses (project, harness, session count, last activity) in a fixed-height list — switching harness never changes the layout, and the cursor walks the list with smooth scroll-on-edge for long lists. The `p` picker, `g` search and every other key keep working from the tree.
