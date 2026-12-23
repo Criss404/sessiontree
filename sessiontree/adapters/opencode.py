@@ -9,6 +9,11 @@ parent_id mixes two relations: user forks (CLI --fork) and subagent task
 sub-sessions. The latter are internal task spawns (OpenCode's analog of
 isSidechain) and are filtered out — detected by the auto-appended
 "(@<name> subagent)" title marker (verified 16/16, 0 root false positives).
+
+Newer OpenCode releases write sessions to session_v2 / session_message (prompt
+text in data.text) and leave the legacy session / message / part tables
+frozen; both layouts are read, preferring session_v2 when it exists. In
+session_v2 a user fork is recorded in fork_session_id, which wins over parent_id.
 """
 from __future__ import annotations
 
@@ -61,10 +66,22 @@ class OpenCodeAdapter(HarnessAdapter):
 
     # ---------- projects ----------
 
+    def _has_v2(self, con: sqlite3.Connection) -> bool:
+        """Newer OpenCode keeps sessions in session_v2 (+ session_message/session_part)."""
+        try:
+            names = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        except sqlite3.Error:
+            return False
+        return {"session_v2", "session_message", "session_part"} <= names
+
+    def _session_table(self, con: sqlite3.Connection) -> str:
+        return "session_v2" if self._has_v2(con) else "session"
+
     def _distinct_dirs(self, con: sqlite3.Connection) -> list[str]:
         try:
             return [r[0] for r in con.execute(
-                "SELECT DISTINCT directory FROM session WHERE directory IS NOT NULL ORDER BY directory")]
+                f"SELECT DISTINCT directory FROM {self._session_table(con)} "
+                "WHERE directory IS NOT NULL ORDER BY directory")]
         except sqlite3.Error:
             return []
 
@@ -99,8 +116,30 @@ class OpenCodeAdapter(HarnessAdapter):
         """Text parts that count as real prompt content; subclasses add junk filters."""
         return part.get("type") == "text" and bool(part.get("text"))
 
+    def _turns_v2(self, con: sqlite3.Connection, session_id: str) -> list[UserTurn]:
+        """User turns from session_message (type 'user', prompt text in data.text)."""
+        try:
+            msgs = con.execute(
+                "SELECT time_created, data FROM session_message WHERE session_id=? AND type='user' ORDER BY seq",
+                (session_id,)).fetchall()
+        except sqlite3.Error:
+            return []
+        turns: list[UserTurn] = []
+        for m in msgs:
+            try:
+                text = (json.loads(m["data"]).get("text") or "").strip()
+            except (json.JSONDecodeError, TypeError, AttributeError):
+                continue
+            if not text:
+                continue
+            ts = datetime.fromtimestamp(m["time_created"] / 1000) if m["time_created"] else None
+            turns.append(UserTurn(index=len(turns) + 1, text=text, timestamp=ts))
+        return turns
+
     def _turns(self, con: sqlite3.Connection, session_id: str) -> list[UserTurn]:
         """User turns for one session: user messages + their text parts."""
+        if self._has_v2(con):
+            return self._turns_v2(con, session_id)
         try:
             msgs = con.execute(
                 "SELECT id, time_created, data FROM message WHERE session_id=? ORDER BY time_created",
@@ -138,7 +177,7 @@ class OpenCodeAdapter(HarnessAdapter):
             path=self._db_path(),  # informational; OpenCode has no per-session file
             project_slug=Path(row["directory"]).name if row["directory"] else "",
             cwd=row["directory"],
-            forked_from_session=row["parent_id"],
+            forked_from_session=self._parent_of(row),
             ai_title=row["title"],
             first_user_text=turns[0].text if turns else None,
             message_count=len(turns),
@@ -146,6 +185,12 @@ class OpenCodeAdapter(HarnessAdapter):
         if row["time_updated"]:
             meta.mtime = row["time_updated"] / 1000  # ms epoch -> seconds
         return meta
+
+    @staticmethod
+    def _parent_of(row: sqlite3.Row) -> str | None:
+        if "fork_session_id" in row.keys() and row["fork_session_id"]:
+            return row["fork_session_id"]
+        return row["parent_id"]
 
     def _is_internal_child(self, row: sqlite3.Row) -> bool:
         """Internal task sub-sessions (not user forks); subclasses override the signal."""
@@ -156,8 +201,10 @@ class OpenCodeAdapter(HarnessAdapter):
         if con is None:
             return []
         try:
+            fork_col = "fork_session_id, " if self._has_v2(con) else ""
             rows = con.execute(
-                "SELECT id, parent_id, directory, title, time_updated FROM session WHERE directory=?",
+                f"SELECT id, parent_id, {fork_col}directory, title, time_updated "
+                f"FROM {self._session_table(con)} WHERE directory=?",
                 (str(project_dir),)).fetchall()
             sessions = []
             for row in rows:
