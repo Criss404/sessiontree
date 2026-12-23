@@ -2378,6 +2378,46 @@ async def run_analyze() -> None:
     print("ANALYZE TESTS PASSED")
 
 
+async def run_codex_header_scan() -> None:
+    import shutil as _shutil
+
+    from sessiontree.adapters import get_adapter
+
+    CX = Path("/tmp/sessiontree-codex-header-root")
+    _shutil.rmtree(CX, ignore_errors=True)
+    CX.mkdir(parents=True)
+    cwd_a = Path("/tmp/sessiontree-codex-hdr-a").resolve()
+    cwd_b = Path("/tmp/sessiontree-codex-hdr-b").resolve()
+    cwd_a.mkdir(exist_ok=True)
+    cwd_b.mkdir(exist_ok=True)
+    make_codex_session(CX, "cx-h-a1", cwd_a, "2026-08-01T10:00:00.000Z", ["A一"])
+    make_codex_session(CX, "cx-h-a2", cwd_a, "2026-08-01T11:00:00.000Z", ["A二"])
+    make_codex_session(CX, "cx-h-b1", cwd_b, "2026-08-01T12:00:00.000Z", ["B一"])
+    (CX / "sessions" / "2026" / "08" / "01" / "rollout-2026-08-01T13-00-00-garbage.jsonl").write_text(
+        "not json\n{broken\n", encoding="utf-8")
+    saved = os.environ.get("SESSIONTREE_CODEX_SESSIONS")
+    os.environ["SESSIONTREE_CODEX_SESSIONS"] = str(CX)
+    adapter = get_adapter("codex")
+    parsed: list[str] = []
+    real_parse = adapter.parse_session_file
+    adapter.parse_session_file = lambda path: parsed.append(path.name) or real_parse(path)
+    try:
+        assert adapter.list_projects() == [cwd_a, cwd_b], f"项目列表: {adapter.list_projects()}"
+        assert parsed == [], f"列项目只读头部,不应解析整份文件: {parsed}"
+        sa = adapter.scan_project(cwd_a)
+        assert sorted(s.session_id for s in sa) == ["cx-h-a1", "cx-h-a2"]
+        assert len(parsed) == 2 and all("cx-h-b1" not in n for n in parsed), \
+            f"扫描项目 A 不应解析其它项目的文件: {parsed}"
+        assert adapter.resolve_project(str(cwd_b)) == cwd_b
+    finally:
+        adapter.parse_session_file = real_parse
+        if saved is None:
+            os.environ.pop("SESSIONTREE_CODEX_SESSIONS", None)
+        else:
+            os.environ["SESSIONTREE_CODEX_SESSIONS"] = saved
+    print("CODEX HEADER SCAN TESTS PASSED")
+
+
 def tr_probe(scr) -> bool:
     from sessiontree.i18n import tr as _tr
     return scr.title_text == _tr("fork.name.title")
@@ -2516,3 +2556,4 @@ if __name__ == "__main__":
     asyncio.run(run_analyze())
     asyncio.run(run_deepseek())
     asyncio.run(run_home())
+    asyncio.run(run_codex_header_scan())

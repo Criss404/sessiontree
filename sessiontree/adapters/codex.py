@@ -22,6 +22,7 @@ from .base import SessionMeta
 from .jsonl_family import JsonlFamilyAdapter
 
 CODEX_SESSIONS = Path.home() / ".codex" / "sessions"
+HEADER_LINES = 20  # session_meta is the first record; bound the search for odd files
 
 
 class CodexAdapter(JsonlFamilyAdapter):
@@ -129,9 +130,30 @@ class CodexAdapter(JsonlFamilyAdapter):
             return []
         return sorted(root.glob("**/*.jsonl"))
 
+    def _header_cwd(self, path: Path) -> str | None:
+        """cwd from the session_meta header alone: rollouts reach tens of MB, and
+        the project listing must not parse every record of every file for one field."""
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as fh:
+                for _, line in zip(range(HEADER_LINES), fh):
+                    if '"session_meta"' not in line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    cwd = self._payload(rec).get("cwd")
+                    return self.normalize_cwd(cwd) if isinstance(cwd, str) else None
+        except OSError:
+            pass
+        return None
+
     def scan_project(self, project_dir: Path) -> list[SessionMeta]:
         sessions = []
         for path in self._all_files():
+            cwd = self._header_cwd(path)
+            if cwd is None or Path(cwd) != project_dir:
+                continue
             meta = self.parse_session_file(path)
             if meta is not None and meta.cwd is not None and Path(meta.cwd) == project_dir:
                 sessions.append(meta)
@@ -140,9 +162,9 @@ class CodexAdapter(JsonlFamilyAdapter):
     def list_projects(self) -> list[Path]:
         seen: dict[str, Path] = {}
         for path in self._all_files():
-            meta = self.parse_session_file(path)
-            if meta is not None and meta.cwd:
-                seen.setdefault(meta.cwd, Path(meta.cwd))
+            cwd = self._header_cwd(path)
+            if cwd:
+                seen.setdefault(cwd, Path(cwd))
         return sorted(seen.values(), key=lambda d: str(d))
 
     def resolve_project(self, args_project: str | None) -> Path | None:
