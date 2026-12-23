@@ -910,6 +910,89 @@ async def run_opencode() -> None:
     print("OPENCODE TESTS PASSED")
 
 
+# ---------- OpenCode adapter, session_v2 layout (synthetic SQLite) ----------
+
+OC2_DB = "/tmp/sessiontree-oc2.db"
+OC2_CWD = Path("/tmp/sessiontree-oc2-cwd").resolve()
+
+
+def make_oc2_db() -> None:
+    for p in (OC2_DB, OC2_DB + "-wal", OC2_DB + "-shm"):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    OC2_CWD.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(OC2_DB)
+    c = con.cursor()
+    cols = "id TEXT, parent_id TEXT, directory TEXT, title TEXT, time_updated INTEGER"
+    c.execute(f"CREATE TABLE session ({cols})")
+    c.execute(f"CREATE TABLE session_v2 ({cols}, fork_session_id TEXT)")
+    c.execute("CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER,"
+              " time_created INTEGER, time_updated INTEGER, data TEXT)")
+    c.execute("CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT)")
+    old = int((time.time() - 3600) * 1000)
+
+    def sess(sid, directory, title, parent=None, fork=None):
+        c.execute("INSERT INTO session_v2 VALUES (?,?,?,?,?,?)", (sid, parent, str(directory), title, old, fork))
+
+    def msg(mid, sid, typ, seq, data):
+        c.execute("INSERT INTO session_message VALUES (?,?,?,?,?,?,?)",
+                  (mid, sid, typ, seq, old + seq, old + seq, json.dumps(data)))
+
+    # the legacy table is frozen: a stale row that must not show up once session_v2 exists
+    c.execute("INSERT INTO session VALUES (?,?,?,?,?)", ("v1-stale", None, str(OC2_CWD), "旧表会话", old))
+    sess("v2-root", OC2_CWD, "V2主线")
+    msg("a1", "v2-root", "user", 1, {"text": "V2第一问"})
+    msg("a2", "v2-root", "assistant", 2, {"content": [], "agent": "build"})
+    msg("a3", "v2-root", "synthetic", 3, {"text": "注入的提示不算轮次"})
+    msg("a4", "v2-root", "user", 4, {"text": "V2第二问"})
+    msg("a5", "v2-root", "user", 5, {"text": "   "})  # blank prompt -> not a turn
+    sess("v2-fork", OC2_CWD, "V2分支", fork="v2-root")
+    msg("b1", "v2-fork", "user", 1, {"text": "分支提问"})
+    sess("v2-sub", OC2_CWD, "查文档 (@explore subagent)", parent="v2-root")
+    msg("c1", "v2-sub", "user", 1, {"text": "子代理任务"})
+    con.commit()
+    con.close()
+
+
+async def run_opencode_v2() -> None:
+    from sessiontree.adapters import get_adapter
+    from sessiontree.tree import build_forest
+
+    make_oc2_db()
+    saved = os.environ.get("SESSIONTREE_OPENCODE_DB")
+    os.environ["SESSIONTREE_OPENCODE_DB"] = OC2_DB
+    try:
+        adapter = get_adapter("opencode")
+        assert adapter.is_available(), "session_v2 库应被识别为可用"
+        assert [str(p) for p in adapter.list_projects()] == [str(OC2_CWD)]
+        sessions = adapter.scan_project(OC2_CWD)
+        assert {s.session_id for s in sessions} == {"v2-root", "v2-fork"}, \
+            f"应只读 session_v2 并过滤子代理: {[s.session_id for s in sessions]}"
+        root = next(s for s in sessions if s.session_id == "v2-root")
+        assert root.message_count == 2 and root.first_user_text == "V2第一问", f"轮次: {root.message_count}"
+        assert [t.text for t in adapter.user_turns(root)] == ["V2第一问", "V2第二问"]
+        assert root.ai_title == "V2主线" and root.cwd == str(OC2_CWD)
+        fork = next(s for s in sessions if s.session_id == "v2-fork")
+        assert fork.forked_from_session == "v2-root", "fork_session_id 应成为谱系父"
+        roots = build_forest(sessions)
+        root_node = next(r for r in roots if r.session_id == "v2-root")
+        assert any(ch.session_id == "v2-fork" for ch in root_node.children), "fork 应挂在父下"
+        cwd0 = os.getcwd()
+        try:
+            os.chdir(str(OC2_CWD))
+            assert adapter.resolve_project(None) == OC2_CWD
+        finally:
+            os.chdir(cwd0)
+    finally:
+        if saved is None:
+            os.environ.pop("SESSIONTREE_OPENCODE_DB", None)
+        else:
+            os.environ["SESSIONTREE_OPENCODE_DB"] = saved
+    print("OPENCODE V2 TESTS PASSED")
+
+
 # ---------- Mimocode adapter (OpenCode-family synthetic SQLite) ----------
 
 MM_DB = "/tmp/sessiontree-mm.db"
@@ -2504,6 +2587,7 @@ if __name__ == "__main__":
     asyncio.run(run_cc())
     asyncio.run(run_multi())
     asyncio.run(run_opencode())
+    asyncio.run(run_opencode_v2())
     asyncio.run(run_mimocode())
     asyncio.run(run_sidecar())
     asyncio.run(run_hermes())
