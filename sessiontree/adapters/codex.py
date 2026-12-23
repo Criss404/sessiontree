@@ -51,9 +51,18 @@ class CodexAdapter(JsonlFamilyAdapter):
         p = self._payload(rec)
         if rec.get("type") == "event_msg" and p.get("type") == "user_message":
             return "user"
+        if self._is_user_item(rec):
+            return "user"
         if rec.get("type") == "response_item" and p.get("type") == "message":
             return "assistant"
         return None
+
+    def _is_user_item(self, rec: dict) -> bool:
+        """Newer Codex CLIs no longer emit user_message; prompts arrive as item_completed UserMessage items."""
+        p = self._payload(rec)
+        item = p.get("item")
+        return (rec.get("type") == "event_msg" and p.get("type") == "item_completed"
+                and isinstance(item, dict) and item.get("type") == "UserMessage")
 
     def _is_meta(self, rec: dict) -> bool:
         return False
@@ -62,13 +71,19 @@ class CodexAdapter(JsonlFamilyAdapter):
         return None  # user_message carries no id; the family falls back to _lineN
 
     def _looks_like_user_line(self, line: str) -> bool:
-        return ('"type":"event_msg"' in line or '"type": "event_msg"' in line) and '"user_message"' in line
+        if '"event_msg"' not in line:
+            return False
+        return '"user_message"' in line or '"UserMessage"' in line
 
     def _text_of(self, rec: dict) -> str:
         p = self._payload(rec)
         if rec.get("type") == "event_msg" and p.get("type") == "user_message":
             msg = p.get("message")
             return msg if isinstance(msg, str) else ""
+        if self._is_user_item(rec):
+            parts = [c.get("text", "") for c in p["item"].get("content", [])
+                     if isinstance(c, dict) and c.get("type") == "text"]
+            return "\n".join(x for x in parts if x)
         if rec.get("type") == "response_item" and p.get("type") == "message":
             parts = [b.get("text", "") for b in p.get("content", []) if isinstance(b, dict)]
             return "\n".join(x for x in parts if x)
