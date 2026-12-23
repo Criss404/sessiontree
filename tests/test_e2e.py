@@ -2177,6 +2177,57 @@ async def run_codex() -> None:
     print("CODEX TESTS PASSED")
 
 
+def make_codex_item_session(root: Path, sid: str, cwd: Path, ts: str, turns: list[str]) -> None:
+    """Rollout in the newer shape: prompts are event_msg/item_completed UserMessage items, no user_message."""
+    d = root / "sessions" / "2026" / "12" / "01"
+    d.mkdir(parents=True, exist_ok=True)
+    recs = [{"type": "session_meta", "timestamp": ts, "payload": {
+        "session_id": sid, "id": sid, "cwd": str(cwd), "source": "cli", "thread_source": "user"}},
+        {"type": "response_item", "timestamp": ts, "payload": {
+            "type": "message", "role": "user",
+            "content": [{"type": "input_text", "text": "# AGENTS.md instructions 不算轮次"}]}}]
+    for i, t in enumerate(turns):
+        recs += [
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "item_completed", "item": {
+                "type": "UserMessage", "id": f"u{i}", "content": [{"type": "text", "text": t}]}}},
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "item_completed", "item": {
+                "type": "AgentMessage", "id": f"a{i}", "content": [{"type": "Text", "text": f"答复{i}"}]}}},
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "item_completed", "item": {
+                "type": "CommandExecution", "id": f"c{i}", "command": ["ls"]}}},
+        ]
+    (d / f"rollout-{ts[:19].replace(':', '-')}-{sid}.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in recs), encoding="utf-8")
+
+
+async def run_codex_items() -> None:
+    import shutil as _shutil
+
+    from sessiontree.adapters import get_adapter
+
+    CX = Path("/tmp/sessiontree-codex-items-root")
+    _shutil.rmtree(CX, ignore_errors=True)
+    CX.mkdir(parents=True)
+    cwd = Path("/tmp/sessiontree-codex-items-proj").resolve()
+    cwd.mkdir(exist_ok=True)
+    make_codex_item_session(CX, "cx-item-1", cwd, "2026-12-01T10:00:00.000Z", ["Item第一问", "Item第二问"])
+    saved = os.environ.get("SESSIONTREE_CODEX_SESSIONS")
+    os.environ["SESSIONTREE_CODEX_SESSIONS"] = str(CX)
+    try:
+        adapter = get_adapter("codex")
+        assert adapter.list_projects() == [cwd], f"UserMessage 会话应被识别: {adapter.list_projects()}"
+        (s,) = adapter.scan_project(cwd)
+        assert s.message_count == 2, f"仅 UserMessage 计轮次: {s.message_count}"
+        assert s.first_user_text == "Item第一问"
+        assert [t.text for t in adapter.user_turns(s)] == ["Item第一问", "Item第二问"]
+        assert adapter.preview_user_texts(s) == ["Item第一问", "Item第二问"]
+    finally:
+        if saved is None:
+            os.environ.pop("SESSIONTREE_CODEX_SESSIONS", None)
+        else:
+            os.environ["SESSIONTREE_CODEX_SESSIONS"] = saved
+    print("CODEX ITEM TESTS PASSED")
+
+
 async def run_analyze() -> None:
     import shutil as _shutil
 
@@ -2513,6 +2564,7 @@ if __name__ == "__main__":
     asyncio.run(run_ux27())
     asyncio.run(run_search())
     asyncio.run(run_codex())
+    asyncio.run(run_codex_items())
     asyncio.run(run_analyze())
     asyncio.run(run_deepseek())
     asyncio.run(run_home())
