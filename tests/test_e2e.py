@@ -2048,7 +2048,7 @@ async def run_search() -> None:
 
 
 def make_codex_session(root: Path, sid: str, cwd: Path, ts: str, turns: list[str],
-                       parent: str | None = None) -> None:
+                       parent: str | None = None, extra: dict | None = None) -> None:
     """Synthetic codex rollout file (type/timestamp/payload wrapper, §31)."""
     d = root / "sessions" / "2026" / "08" / "01"
     d.mkdir(parents=True, exist_ok=True)
@@ -2056,7 +2056,9 @@ def make_codex_session(root: Path, sid: str, cwd: Path, ts: str, turns: list[str
             "thread_source": "user", "originator": "codex-tui", "cli_version": "0.146.0",
             "model_provider": "openai", "context_window": 200000, "history_mode": "auto"}
     if parent:
-        meta["parent_session_id"] = parent  # not written by the current CLI; future-proof path
+        meta["parent_session_id"] = parent  # legacy field, still honoured
+    if extra:
+        meta.update(extra)
     recs = [{"type": "session_meta", "timestamp": ts, "payload": meta}]
     for i, t in enumerate(turns):
         recs += [
@@ -2175,6 +2177,103 @@ async def run_codex() -> None:
         args = Path("/tmp/sessiontree-codex-args").read_text()
         assert "fork cx-root-1" in args, f"Codex fork 参数错误: {args!r}"
     print("CODEX TESTS PASSED")
+
+
+def make_codex_item_session(root: Path, sid: str, cwd: Path, ts: str, turns: list[str]) -> None:
+    """Rollout in the newer shape: prompts are event_msg/item_completed UserMessage items, no user_message."""
+    d = root / "sessions" / "2026" / "12" / "01"
+    d.mkdir(parents=True, exist_ok=True)
+    recs = [{"type": "session_meta", "timestamp": ts, "payload": {
+        "session_id": sid, "id": sid, "cwd": str(cwd), "source": "cli", "thread_source": "user"}},
+        {"type": "response_item", "timestamp": ts, "payload": {
+            "type": "message", "role": "user",
+            "content": [{"type": "input_text", "text": "# AGENTS.md instructions 不算轮次"}]}}]
+    for i, t in enumerate(turns):
+        recs += [
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "item_completed", "item": {
+                "type": "UserMessage", "id": f"u{i}", "content": [{"type": "text", "text": t}]}}},
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "item_completed", "item": {
+                "type": "AgentMessage", "id": f"a{i}", "content": [{"type": "Text", "text": f"答复{i}"}]}}},
+            {"type": "event_msg", "timestamp": ts, "payload": {"type": "item_completed", "item": {
+                "type": "CommandExecution", "id": f"c{i}", "command": ["ls"]}}},
+        ]
+    (d / f"rollout-{ts[:19].replace(':', '-')}-{sid}.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in recs), encoding="utf-8")
+
+
+async def run_codex_items() -> None:
+    import shutil as _shutil
+
+    from sessiontree.adapters import get_adapter
+
+    CX = Path("/tmp/sessiontree-codex-items-root")
+    _shutil.rmtree(CX, ignore_errors=True)
+    CX.mkdir(parents=True)
+    cwd = Path("/tmp/sessiontree-codex-items-proj").resolve()
+    cwd.mkdir(exist_ok=True)
+    make_codex_item_session(CX, "cx-item-1", cwd, "2026-12-01T10:00:00.000Z", ["Item第一问", "Item第二问"])
+    saved = os.environ.get("SESSIONTREE_CODEX_SESSIONS")
+    os.environ["SESSIONTREE_CODEX_SESSIONS"] = str(CX)
+    try:
+        adapter = get_adapter("codex")
+        assert adapter.list_projects() == [cwd], f"UserMessage 会话应被识别: {adapter.list_projects()}"
+        (s,) = adapter.scan_project(cwd)
+        assert s.message_count == 2, f"仅 UserMessage 计轮次: {s.message_count}"
+        assert s.first_user_text == "Item第一问"
+        assert [t.text for t in adapter.user_turns(s)] == ["Item第一问", "Item第二问"]
+        assert adapter.preview_user_texts(s) == ["Item第一问", "Item第二问"]
+    finally:
+        if saved is None:
+            os.environ.pop("SESSIONTREE_CODEX_SESSIONS", None)
+        else:
+            os.environ["SESSIONTREE_CODEX_SESSIONS"] = saved
+    print("CODEX ITEM TESTS PASSED")
+
+
+async def run_codex_forks() -> None:
+    import shutil as _shutil
+
+    from sessiontree.adapters import get_adapter
+    from sessiontree.tree import build_forest
+
+    CX = Path("/tmp/sessiontree-codex-forks-root")
+    _shutil.rmtree(CX, ignore_errors=True)
+    CX.mkdir(parents=True)
+    cwd = Path("/tmp/sessiontree-codex-forks-proj").resolve()
+    cwd.mkdir(exist_ok=True)
+    make_codex_session(CX, "cx-f-root", cwd, "2026-08-01T10:00:00.000Z", ["主线提问"])
+    make_codex_session(CX, "cx-f-side", cwd, "2026-08-01T11:00:00.000Z", ["侧聊提问"],
+                       extra={"forked_from_id": "cx-f-root", "forked_from_ordinal_exclusive": 12,
+                              "thread_source": "tui_side_chat"})
+    make_codex_session(CX, "cx-f-grand", cwd, "2026-08-01T12:00:00.000Z", ["孙分支提问"],
+                       extra={"forked_from_id": "cx-f-side", "forked_from_ordinal_exclusive": 20})
+    # subagent threads reuse the parent's session_id and are internal: they must not show up
+    make_codex_session(CX, "cx-f-root", cwd, "2026-08-01T10:30:00.000Z", ["子代理任务"],
+                       extra={"id": "cx-f-sub", "forked_from_id": "cx-f-root", "parent_thread_id": "cx-f-root",
+                              "thread_source": "subagent"})
+    saved = os.environ.get("SESSIONTREE_CODEX_SESSIONS")
+    os.environ["SESSIONTREE_CODEX_SESSIONS"] = str(CX)
+    try:
+        adapter = get_adapter("codex")
+        sessions = adapter.scan_project(cwd)
+        assert sorted(s.session_id for s in sessions) == ["cx-f-grand", "cx-f-root", "cx-f-side"], \
+            f"子代理线程应被过滤: {[s.session_id for s in sessions]}"
+        by_id = {s.session_id: s for s in sessions}
+        assert by_id["cx-f-root"].forked_from_session is None
+        assert by_id["cx-f-side"].forked_from_session == "cx-f-root", "forked_from_id 应成为谱系父"
+        assert by_id["cx-f-grand"].forked_from_session == "cx-f-side"
+        assert by_id["cx-f-root"].message_count == 1, "子代理的提问不应计入主线"
+        roots = build_forest(sessions, State())
+        assert [r.session_id for r in roots] == ["cx-f-root"], "只有主线是根"
+        side = roots[0].children
+        assert [c.session_id for c in side] == ["cx-f-side"] and not side[0].orphan
+        assert [c.session_id for c in side[0].children] == ["cx-f-grand"], "三层嵌套应成树"
+    finally:
+        if saved is None:
+            os.environ.pop("SESSIONTREE_CODEX_SESSIONS", None)
+        else:
+            os.environ["SESSIONTREE_CODEX_SESSIONS"] = saved
+    print("CODEX FORK TESTS PASSED")
 
 
 async def run_analyze() -> None:
@@ -2513,6 +2612,8 @@ if __name__ == "__main__":
     asyncio.run(run_ux27())
     asyncio.run(run_search())
     asyncio.run(run_codex())
+    asyncio.run(run_codex_items())
+    asyncio.run(run_codex_forks())
     asyncio.run(run_analyze())
     asyncio.run(run_deepseek())
     asyncio.run(run_home())
