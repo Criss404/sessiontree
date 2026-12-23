@@ -8,8 +8,11 @@ payloads with ``type == "user_message"`` and the text in ``payload.message``
 ``type == "message"`` (role "developer", content a list of input_text
 blocks); token_count / task_* / reasoning / function_call(*) / web_search_*
 are plumbing. session_meta carries session_id and cwd; there is no title
-record and no native lineage field, so forks rely on the sidecar layer (same
-policy as the OpenCode family). Projects are grouped by cwd.
+record. Forks (including /side chats, thread_source "tui_side_chat") record
+their parent in forked_from_id and hold only their own records, so no copied
+prefix has to be cut; the sidecar layer still covers forks that lack the field.
+Subagent threads (thread_source "subagent", parent_thread_id) reuse the parent's
+session_id and are internal, so they are skipped. Projects are grouped by cwd.
 """
 from __future__ import annotations
 
@@ -112,12 +115,15 @@ class CodexAdapter(JsonlFamilyAdapter):
                     continue
                 if rec.get("type") == "session_meta":
                     p = self._payload(rec)
+                    if p.get("thread_source") == "subagent" or p.get("parent_thread_id"):
+                        return None
                     if p.get("session_id"):
                         meta.session_id = p["session_id"]
                     if isinstance(p.get("cwd"), str):
                         meta.cwd = self.normalize_cwd(p["cwd"])
-                    if p.get("parent_session_id"):
-                        # not written by the current CLI; if a future fork writes it, the tree gets it free
+                    if p.get("forked_from_id"):
+                        meta.forked_from_session = p["forked_from_id"]
+                    elif p.get("parent_session_id"):
                         meta.forked_from_session = p["parent_session_id"]
                     continue
                 role = self._role_of(rec)
